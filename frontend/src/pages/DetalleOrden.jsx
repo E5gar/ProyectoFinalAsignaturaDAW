@@ -112,6 +112,11 @@ function Detalle({ id }) {
       <div className="my-4 flex flex-wrap items-center gap-4">
         <InsigniaEstado estado={orden.estado} />
         <Semaforo valor={orden.semaforo} />
+        {puede('recepcion') && (
+          <Link to={`/vehiculos/${vehiculo.placa}`} className="text-sm underline">
+            Ver historial del vehículo
+          </Link>
+        )}
       </div>
       <Acciones orden={orden} ocupado={ocupado} ejecutar={ejecutar} />
 
