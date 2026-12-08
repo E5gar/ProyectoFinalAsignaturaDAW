@@ -1,16 +1,31 @@
-from rest_framework import status
+from rest_framework import generics, status
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from . import services
+from .models import Bahia, Mecanico, Repuesto, ServicioCatalogo
 from .serializers import (
+    ActualizarOrdenSerializer,
+    AgregarManoObraSerializer,
+    AgregarRepuestoSerializer,
+    BahiaResumenSerializer,
+    CambiarEstadoSerializer,
     CrearOrdenSerializer,
+    EnviarPresupuestoSerializer,
     LoginSerializer,
+    MecanicoResumenSerializer,
     OrdenDetalleSerializer,
     OrdenListaSerializer,
+    RepuestoCatalogoSerializer,
+    ServicioCatalogoSerializer,
     VehiculoDetalleSerializer,
 )
+
+
+def respuesta_detalle(orden_id, codigo=status.HTTP_200_OK):
+    orden = services.obtener_orden(orden_id)
+    return Response(OrdenDetalleSerializer(orden).data, status=codigo)
 
 
 class LoginView(APIView):
@@ -44,12 +59,84 @@ class OrdenesView(APIView):
         orden, creada = services.crear_orden(
             datos.validated_data, request.user
         )
-        orden = services.obtener_orden(orden.pk)
         codigo = status.HTTP_201_CREATED if creada else status.HTTP_200_OK
-        return Response(OrdenDetalleSerializer(orden).data, status=codigo)
+        return respuesta_detalle(orden.pk, codigo)
 
 
 class OrdenDetalleView(APIView):
     def get(self, request, orden_id):
-        orden = services.obtener_orden(orden_id)
-        return Response(OrdenDetalleSerializer(orden).data)
+        return respuesta_detalle(orden_id)
+
+    def patch(self, request, orden_id):
+        datos = ActualizarOrdenSerializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        services.actualizar_orden(orden_id, datos.validated_data)
+        return respuesta_detalle(orden_id)
+
+
+class OrdenEstadoView(APIView):
+    def post(self, request, orden_id):
+        datos = CambiarEstadoSerializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        services.cambiar_estado(
+            orden_id, usuario=request.user, **datos.validated_data
+        )
+        return respuesta_detalle(orden_id)
+
+
+class OrdenRepuestosView(APIView):
+    def post(self, request, orden_id):
+        datos = AgregarRepuestoSerializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        services.agregar_repuesto(orden_id, datos.validated_data)
+        return respuesta_detalle(orden_id, status.HTTP_201_CREATED)
+
+
+class OrdenRepuestoItemView(APIView):
+    def delete(self, request, orden_id, item_id):
+        services.quitar_item(orden_id, 'repuesto', item_id)
+        return respuesta_detalle(orden_id)
+
+
+class OrdenManoObraView(APIView):
+    def post(self, request, orden_id):
+        datos = AgregarManoObraSerializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        services.agregar_mano_obra(orden_id, datos.validated_data)
+        return respuesta_detalle(orden_id, status.HTTP_201_CREATED)
+
+
+class OrdenManoObraItemView(APIView):
+    def delete(self, request, orden_id, item_id):
+        services.quitar_item(orden_id, 'mano_obra', item_id)
+        return respuesta_detalle(orden_id)
+
+
+class EnviarPresupuestoView(APIView):
+    def post(self, request, orden_id):
+        datos = EnviarPresupuestoSerializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        services.enviar_presupuesto(
+            orden_id, datos.validated_data, request.user
+        )
+        return respuesta_detalle(orden_id)
+
+
+class CatalogoRepuestosView(generics.ListAPIView):
+    queryset = Repuesto.objects.filter(activo=True).order_by('nombre')
+    serializer_class = RepuestoCatalogoSerializer
+
+
+class CatalogoMecanicosView(generics.ListAPIView):
+    queryset = Mecanico.objects.filter(activo=True).order_by('nombre')
+    serializer_class = MecanicoResumenSerializer
+
+
+class CatalogoBahiasView(generics.ListAPIView):
+    queryset = Bahia.objects.filter(activo=True).order_by('nombre')
+    serializer_class = BahiaResumenSerializer
+
+
+class CatalogoServiciosView(generics.ListAPIView):
+    queryset = ServicioCatalogo.objects.filter(activo=True).order_by('nombre')
+    serializer_class = ServicioCatalogoSerializer
