@@ -483,3 +483,99 @@ class IndicadoresFiltroSerializer(serializers.Serializer):
                 'La fecha inicial no puede ser posterior a la final.'
             )
         return datos
+
+
+class RepuestoAdminSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Repuesto
+        fields = ['id', 'codigo', 'nombre', 'precio', 'stock', 'stock_minimo', 'activo']
+
+
+class RepuestoCrearSerializer(serializers.Serializer):
+    codigo = serializers.CharField(max_length=40)
+    nombre = serializers.CharField(max_length=120)
+    precio = serializers.DecimalField(
+        max_digits=10, decimal_places=2, min_value=Decimal('0')
+    )
+    stock = serializers.IntegerField(min_value=0, default=0)
+    stock_minimo = serializers.IntegerField(min_value=0, default=0)
+    activo = serializers.BooleanField(default=True)
+
+
+class RepuestoActualizarSerializer(serializers.Serializer):
+    codigo = serializers.CharField(max_length=40, required=False)
+    nombre = serializers.CharField(max_length=120, required=False)
+    precio = serializers.DecimalField(
+        max_digits=10, decimal_places=2, min_value=Decimal('0'), required=False
+    )
+    stock_minimo = serializers.IntegerField(min_value=0, required=False)
+    activo = serializers.BooleanField(required=False)
+
+
+class IngresoStockSerializer(serializers.Serializer):
+    cantidad = serializers.IntegerField(min_value=1)
+    motivo = serializers.CharField(max_length=500, allow_blank=True, default='')
+
+
+class MecanicoAdminSerializer(serializers.ModelSerializer):
+    usuario_id = serializers.IntegerField(read_only=True)
+    usuario = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Mecanico
+        fields = ['id', 'nombre', 'usuario_id', 'usuario', 'activo']
+
+    def get_usuario(self, mecanico):
+        return mecanico.usuario.username if mecanico.usuario else None
+
+
+class MecanicoCrearSerializer(serializers.Serializer):
+    nombre = serializers.CharField(max_length=120)
+    usuario_id = serializers.IntegerField(required=False, allow_null=True)
+    activo = serializers.BooleanField(default=True)
+
+
+class MecanicoActualizarSerializer(serializers.Serializer):
+    nombre = serializers.CharField(max_length=120, required=False)
+    usuario_id = serializers.IntegerField(required=False, allow_null=True)
+    activo = serializers.BooleanField(required=False)
+
+
+class BahiaAdminSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Bahia
+        fields = ['id', 'nombre', 'activo']
+
+
+class BahiaCrearSerializer(serializers.Serializer):
+    nombre = serializers.CharField(max_length=60)
+    activo = serializers.BooleanField(default=True)
+
+
+class BahiaActualizarSerializer(serializers.Serializer):
+    nombre = serializers.CharField(max_length=60, required=False)
+    activo = serializers.BooleanField(required=False)
+
+
+class ServicioAdminSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ServicioCatalogo
+        fields = ['id', 'nombre', 'precio_sugerido', 'duracion_minutos', 'activo']
+
+
+class ServicioCrearSerializer(serializers.Serializer):
+    nombre = serializers.CharField(max_length=120)
+    precio_sugerido = serializers.DecimalField(
+        max_digits=10, decimal_places=2, min_value=Decimal('0')
+    )
+    duracion_minutos = serializers.IntegerField(min_value=1, default=60)
+    activo = serializers.BooleanField(default=True)
+
+
+class ServicioActualizarSerializer(serializers.Serializer):
+    nombre = serializers.CharField(max_length=120, required=False)
+    precio_sugerido = serializers.DecimalField(
+        max_digits=10, decimal_places=2, min_value=Decimal('0'), required=False
+    )
+    duracion_minutos = serializers.IntegerField(min_value=1, required=False)
+    activo = serializers.BooleanField(required=False)
