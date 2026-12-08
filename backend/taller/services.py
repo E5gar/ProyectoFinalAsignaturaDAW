@@ -1,3 +1,5 @@
+import hmac
+import math
 import re
 from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
@@ -11,8 +13,11 @@ from rest_framework.authtoken.models import Token
 from . import constantes
 from .excepciones import (
     BahiaOcupada,
+    CodigoIncorrecto,
     Conflicto,
     DatosInvalidos,
+    DemasiadosIntentos,
+    EnlaceVencido,
     FaltaAsignacion,
     KilometrajeMenor,
     NoAutenticado,
@@ -21,8 +26,10 @@ from .excepciones import (
     OrdenCerrada,
     OrdenNoEditable,
     PresupuestoVacio,
+    PresupuestoVencido,
     RepuestosSinReservar,
     SinPermiso,
+    SinStock,
     TransicionInvalida,
     UsarAccion,
     VersionDesactualizada,
@@ -33,6 +40,7 @@ from .models import (
     HistorialEstado,
     ManoObra,
     Mecanico,
+    MovimientoStock,
     Orden,
     OrdenRepuesto,
     Repuesto,
@@ -625,4 +633,249 @@ def enviar_presupuesto(orden_id, datos, usuario):
             )
         else:
             _subir_version(orden)
+    return orden
+
+
+def puede_decidir(orden, ahora=None):
+    ahora = ahora or timezone.now()
+    if orden.estado != constantes.PRESUPUESTADO:
+        return False
+    if orden.presupuesto_vence_en is not None and ahora > orden.presupuesto_vence_en:
+        return False
+    if orden.bloqueado_hasta is not None and ahora < orden.bloqueado_hasta:
+        return False
+    return True
+
+
+def _comprobar_enlace_vigente(orden, ahora=None):
+    ahora = ahora or timezone.now()
+    if orden.enlace_expira_en is not None and ahora > orden.enlace_expira_en:
+        raise EnlaceVencido()
+
+
+def obtener_seguimiento(token):
+    orden = (
+        Orden.objects.select_related('vehiculo', 'cliente')
+        .prefetch_related('repuestos', 'mano_obra', 'historial')
+        .filter(token_publico=token)
+        .first()
+    )
+    if orden is None:
+        raise NoEncontrado('El enlace no es válido.')
+    _comprobar_enlace_vigente(orden)
+    return orden
+
+
+def _bloquear_por_token(token):
+    orden = (
+        Orden.objects.select_for_update(of=('self',))
+        .select_related('cliente')
+        .filter(token_publico=token)
+        .first()
+    )
+    if orden is None:
+        raise NoEncontrado('El enlace no es válido.')
+    return orden
+
+
+def _ya_decidio_el_cliente(orden):
+    return orden.historial.filter(actor=constantes.ACTOR_CLIENTE).exists()
+
+
+def _ultimos_digitos(telefono):
+    digitos = re.sub(r'\D', '', telefono or '')
+    return digitos[-constantes.DIGITOS_CODIGO_CELULAR:]
+
+
+def _codigo_correcto(orden, codigo):
+    esperado = _ultimos_digitos(orden.cliente.telefono)
+    if len(esperado) < constantes.DIGITOS_CODIGO_CELULAR:
+        return False
+    return hmac.compare_digest(esperado.encode(), codigo.encode())
+
+
+def _error_de_bloqueo(orden, ahora):
+    segundos = max(1, math.ceil((orden.bloqueado_hasta - ahora).total_seconds()))
+    minutos = math.ceil(segundos / 60)
+    unidad = 'minuto' if minutos == 1 else 'minutos'
+    return DemasiadosIntentos(
+        f'Superaste los intentos permitidos. Vuelve a intentarlo en {minutos} {unidad}.',
+        {'espera_segundos': segundos},
+    )
+
+
+def _registrar_fallo_de_codigo(orden, ahora):
+    orden.intentos_fallidos += 1
+    if orden.intentos_fallidos >= constantes.INTENTOS_APROBACION:
+        orden.bloqueado_hasta = ahora + timedelta(minutes=constantes.MINUTOS_BLOQUEO)
+        orden.intentos_fallidos = 0
+        orden.save(update_fields=['intentos_fallidos', 'bloqueado_hasta'])
+        return _error_de_bloqueo(orden, ahora)
+    orden.save(update_fields=['intentos_fallidos'])
+    restantes = constantes.INTENTOS_APROBACION - orden.intentos_fallidos
+    unidad = 'intento' if restantes == 1 else 'intentos'
+    return CodigoIncorrecto(
+        f'El código no es correcto. Te quedan {restantes} {unidad}.',
+        {'intentos_restantes': restantes},
+    )
+
+
+def _evaluar_stock(lineas):
+    pedidos = {}
+    for linea in lineas:
+        pedidos[linea.repuesto_id] = pedidos.get(linea.repuesto_id, 0) + linea.cantidad
+    bloqueados = {
+        repuesto.pk: repuesto
+        for repuesto in Repuesto.objects.select_for_update()
+        .filter(pk__in=list(pedidos))
+        .order_by('pk')
+    }
+    faltantes = []
+    for repuesto_id, cantidad in pedidos.items():
+        repuesto = bloqueados[repuesto_id]
+        if repuesto.stock < cantidad:
+            faltantes.append(
+                {
+                    'repuesto_id': repuesto_id,
+                    'nombre': repuesto.nombre,
+                    'necesario': cantidad,
+                    'disponible': repuesto.stock,
+                }
+            )
+    return bloqueados, pedidos, faltantes
+
+
+def _descontar_stock(orden, lineas, bloqueados, pedidos, usuario):
+    for repuesto_id, cantidad in pedidos.items():
+        repuesto = bloqueados[repuesto_id]
+        repuesto.stock -= cantidad
+        repuesto.save(update_fields=['stock'])
+    for linea in lineas:
+        MovimientoStock.objects.create(
+            repuesto_id=linea.repuesto_id,
+            orden=orden,
+            tipo=constantes.MOVIMIENTO_SALIDA,
+            cantidad=linea.cantidad,
+            motivo='Reserva para la orden',
+            usuario=usuario,
+        )
+        linea.stock_descontado = True
+        linea.save(update_fields=['stock_descontado'])
+
+
+def _aplicar_decision(orden, decisiones):
+    repuestos = list(orden.repuestos.select_related('repuesto'))
+    trabajos = list(orden.mano_obra.all())
+    lineas = {('repuesto', r.pk): r for r in repuestos}
+    lineas.update({('mano_obra', t.pk): t for t in trabajos})
+    elegidas = {}
+    for decision in decisiones:
+        clave = (decision['tipo'], decision['id'])
+        if clave not in lineas:
+            raise DatosInvalidos(
+                f'El ítem {decision["id"]} no pertenece a este presupuesto.'
+            )
+        if clave in elegidas:
+            raise DatosInvalidos('Cada ítem se decide una sola vez.')
+        elegidas[clave] = decision['aprobado']
+    decidibles = [
+        clave
+        for clave, linea in lineas.items()
+        if not getattr(linea, 'aporta_cliente', False)
+    ]
+    faltan = [clave for clave in decidibles if clave not in elegidas]
+    if faltan:
+        raise DatosInvalidos(
+            'Debes aprobar o rechazar cada ítem del presupuesto.',
+            {'faltan': [{'tipo': tipo, 'id': item_id} for tipo, item_id in faltan]},
+        )
+    orden.intentos_fallidos = 0
+    orden.bloqueado_hasta = None
+    orden.save(update_fields=['intentos_fallidos', 'bloqueado_hasta'])
+    for clave in decidibles:
+        linea = lineas[clave]
+        linea.decision = (
+            constantes.DECISION_APROBADO
+            if elegidas[clave]
+            else constantes.DECISION_RECHAZADO
+        )
+        linea.save(update_fields=['decision'])
+    if decidibles and not any(elegidas[clave] for clave in decidibles):
+        for linea in lineas.values():
+            if linea.decision != constantes.DECISION_RECHAZADO:
+                linea.decision = constantes.DECISION_RECHAZADO
+                linea.save(update_fields=['decision'])
+        _registrar_cambio_de_estado(
+            orden, constantes.RECHAZADO, None, constantes.ACTOR_CLIENTE
+        )
+        return
+    pendientes = [
+        r
+        for r in repuestos
+        if r.decision == constantes.DECISION_APROBADO
+        and not r.aporta_cliente
+        and r.repuesto_id is not None
+        and not r.stock_descontado
+    ]
+    bloqueados, pedidos, faltantes = _evaluar_stock(pendientes)
+    if faltantes:
+        nuevo = constantes.ESPERANDO_REPUESTO
+    else:
+        _descontar_stock(orden, pendientes, bloqueados, pedidos, None)
+        nuevo = constantes.APROBADO
+    _registrar_cambio_de_estado(orden, nuevo, None, constantes.ACTOR_CLIENTE)
+
+
+def decidir_presupuesto(token, codigo, decisiones):
+    ahora = timezone.now()
+    error = None
+    with transaction.atomic():
+        orden = _bloquear_por_token(token)
+        _comprobar_enlace_vigente(orden, ahora)
+        if orden.estado != constantes.PRESUPUESTADO:
+            if _ya_decidio_el_cliente(orden):
+                return orden
+            raise TransicionInvalida('Esta orden no está esperando tu respuesta.')
+        if orden.presupuesto_vence_en is not None and ahora > orden.presupuesto_vence_en:
+            raise PresupuestoVencido()
+        if orden.bloqueado_hasta is not None and ahora < orden.bloqueado_hasta:
+            raise _error_de_bloqueo(orden, ahora)
+        if not _codigo_correcto(orden, codigo):
+            error = _registrar_fallo_de_codigo(orden, ahora)
+        else:
+            _aplicar_decision(orden, decisiones)
+    if error is not None:
+        raise error
+    return orden
+
+
+def reservar_orden(orden_id, usuario):
+    with transaction.atomic():
+        orden = _bloquear_orden(orden_id)
+        if orden.estado != constantes.ESPERANDO_REPUESTO:
+            raise TransicionInvalida(
+                'Solo se reintenta la reserva en órdenes que esperan repuesto.'
+            )
+        pendientes = list(
+            orden.repuestos.select_related('repuesto').filter(
+                decision=constantes.DECISION_APROBADO,
+                aporta_cliente=False,
+                repuesto__isnull=False,
+                stock_descontado=False,
+            )
+        )
+        bloqueados, pedidos, faltantes = _evaluar_stock(pendientes)
+        if faltantes:
+            detalle_texto = ', '.join(
+                f'{f["nombre"]} (necesitas {f["necesario"]}, hay {f["disponible"]})'
+                for f in faltantes
+            )
+            raise SinStock(
+                f'Todavía no hay stock suficiente: {detalle_texto}.',
+                {'faltantes': faltantes},
+            )
+        _descontar_stock(orden, pendientes, bloqueados, pedidos, usuario)
+        _registrar_cambio_de_estado(
+            orden, constantes.APROBADO, usuario, constantes.ACTOR_PERSONAL
+        )
     return orden
