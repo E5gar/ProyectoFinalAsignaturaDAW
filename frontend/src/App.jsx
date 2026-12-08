@@ -1,15 +1,18 @@
-import BotonTema from '@/components/BotonTema'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import RutaProtegida from '@/components/RutaProtegida'
+import Login from '@/pages/Login'
+import Ordenes from '@/pages/Ordenes'
 
 export default function App() {
   return (
-    <main className="mx-auto min-h-svh max-w-[1224px] px-6 py-12 lg:px-16">
-      <p className="font-mono text-xs uppercase tracking-[0.12em] text-muted-foreground">
-        Mecánica Automotriz Todo Racing
-      </p>
-      <h1 className="mt-2 mb-8 text-[clamp(2.5rem,8vw,4.5rem)] font-semibold leading-[1.02] tracking-[-0.02em]">
-        Cada auto, bien visto
-      </h1>
-      <BotonTema />
-    </main>
+    <BrowserRouter>
+      <Routes>
+        <Route path="/login" element={<Login />} />
+        <Route element={<RutaProtegida />}>
+          <Route path="/ordenes" element={<Ordenes />} />
+        </Route>
+        <Route path="*" element={<Navigate to="/ordenes" replace />} />
+      </Routes>
+    </BrowserRouter>
   )
 }
