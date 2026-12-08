@@ -986,3 +986,82 @@ def historial_vehiculo(placa):
         .order_by('-fecha_ingreso', '-id')
     )
     return vehiculo, visitas
+
+
+def calcular_tiempos(orden):
+    historial = sorted(orden.historial.all(), key=lambda hito: (hito.fecha, hito.pk))
+    indice = next(
+        (
+            posicion
+            for posicion, hito in enumerate(historial)
+            if hito.estado_nuevo == constantes.LISTO
+        ),
+        None,
+    )
+    if indice is None:
+        return None
+    fin = historial[indice].fecha
+    detenido = timedelta(0)
+    for posicion in range(indice):
+        actual = historial[posicion]
+        if actual.estado_nuevo in constantes.ESTADOS_DETENIDOS:
+            hasta = min(historial[posicion + 1].fecha, fin)
+            if hasta > actual.fecha:
+                detenido += hasta - actual.fecha
+    total = fin - orden.fecha_ingreso
+    return {
+        'total': total,
+        'detenido': detenido,
+        'efectivo': total - detenido,
+        'listo_en': fin,
+    }
+
+
+def _horas_promedio(duraciones):
+    if not duraciones:
+        return None
+    segundos = sum(d.total_seconds() for d in duraciones) / len(duraciones)
+    return round(segundos / 3600, 2)
+
+
+def _resumir_tiempos(tiempos):
+    return {
+        'ordenes_terminadas': len(tiempos),
+        'promedio_total_horas': _horas_promedio([t['total'] for t in tiempos]),
+        'promedio_detenido_horas': _horas_promedio([t['detenido'] for t in tiempos]),
+        'promedio_efectivo_horas': _horas_promedio([t['efectivo'] for t in tiempos]),
+    }
+
+
+def calcular_indicadores(desde=None, hasta=None):
+    bahias = list(Bahia.objects.filter(activo=True).order_by('nombre'))
+    por_bahia = {bahia.pk: [] for bahia in bahias}
+    ordenes = (
+        Orden.objects.filter(
+            bahia_id__in=list(por_bahia),
+            historial__estado_nuevo=constantes.LISTO,
+        )
+        .distinct()
+        .prefetch_related('historial')
+    )
+    for orden in ordenes:
+        tiempos = calcular_tiempos(orden)
+        if tiempos is None:
+            continue
+        dia = timezone.localdate(tiempos['listo_en'])
+        if desde is not None and dia < desde:
+            continue
+        if hasta is not None and dia > hasta:
+            continue
+        por_bahia[orden.bahia_id].append(tiempos)
+    filas = [
+        {'id': bahia.pk, 'nombre': bahia.nombre, **_resumir_tiempos(por_bahia[bahia.pk])}
+        for bahia in bahias
+    ]
+    todos = [tiempo for lista in por_bahia.values() for tiempo in lista]
+    return {
+        'desde': desde.isoformat() if desde else None,
+        'hasta': hasta.isoformat() if hasta else None,
+        'resumen': _resumir_tiempos(todos),
+        'bahias': filas,
+    }
