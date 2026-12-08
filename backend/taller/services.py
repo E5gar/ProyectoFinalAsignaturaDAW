@@ -4,7 +4,7 @@ import re
 from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
-from django.contrib.auth import authenticate
+from django.contrib.auth import authenticate, get_user_model
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -1067,3 +1067,285 @@ def calcular_indicadores(desde=None, hasta=None):
         'resumen': _resumir_tiempos(todos),
         'bahias': filas,
     }
+
+
+def es_parametro_verdadero(valor):
+    return str(valor or '').strip().lower() in ('1', 'true', 'si')
+
+
+def _exigir_admin_inactivos(usuario, incluir_inactivos):
+    if incluir_inactivos and obtener_rol(usuario) != constantes.ROL_ADMIN:
+        raise SinPermiso('Solo el administrador puede ver registros inactivos.')
+
+
+def listar_repuestos(usuario, incluir_inactivos=False):
+    _exigir_admin_inactivos(usuario, incluir_inactivos)
+    consulta = Repuesto.objects.all() if incluir_inactivos else Repuesto.objects.filter(activo=True)
+    return consulta.order_by('nombre')
+
+
+def obtener_repuesto(repuesto_id, usuario):
+    consulta = Repuesto.objects.all()
+    if obtener_rol(usuario) != constantes.ROL_ADMIN:
+        consulta = consulta.filter(activo=True)
+    repuesto = consulta.filter(pk=repuesto_id).first()
+    if repuesto is None:
+        raise NoEncontrado(f'No existe el repuesto {repuesto_id}.')
+    return repuesto
+
+
+def crear_repuesto(datos, usuario):
+    codigo = datos['codigo']
+    if Repuesto.objects.filter(codigo__iexact=codigo).exists():
+        mensaje = 'Ya existe un repuesto con ese código.'
+        raise DatosInvalidos(mensaje, {'campos': {'codigo': [mensaje]}})
+    try:
+        with transaction.atomic():
+            repuesto = Repuesto.objects.create(
+                codigo=codigo,
+                nombre=datos['nombre'],
+                precio=datos['precio'],
+                stock=datos['stock'],
+                stock_minimo=datos['stock_minimo'],
+                activo=datos['activo'],
+            )
+            if repuesto.stock > 0:
+                MovimientoStock.objects.create(
+                    repuesto=repuesto,
+                    orden=None,
+                    tipo=constantes.MOVIMIENTO_INGRESO,
+                    cantidad=repuesto.stock,
+                    motivo='Stock inicial',
+                    usuario=usuario,
+                )
+    except IntegrityError:
+        mensaje = 'Ya existe un repuesto con ese código.'
+        raise DatosInvalidos(mensaje, {'campos': {'codigo': [mensaje]}})
+    return repuesto
+
+
+def actualizar_repuesto(repuesto_id, datos):
+    try:
+        with transaction.atomic():
+            repuesto = Repuesto.objects.select_for_update().filter(pk=repuesto_id).first()
+            if repuesto is None:
+                raise NoEncontrado(f'No existe el repuesto {repuesto_id}.')
+            if 'codigo' in datos:
+                codigo = datos['codigo']
+                if Repuesto.objects.filter(codigo__iexact=codigo).exclude(pk=repuesto.pk).exists():
+                    mensaje = 'Ya existe un repuesto con ese código.'
+                    raise DatosInvalidos(mensaje, {'campos': {'codigo': [mensaje]}})
+                repuesto.codigo = codigo
+            for campo in ('nombre', 'precio', 'stock_minimo', 'activo'):
+                if campo in datos:
+                    setattr(repuesto, campo, datos[campo])
+            repuesto.save()
+    except IntegrityError:
+        mensaje = 'Ya existe un repuesto con ese código.'
+        raise DatosInvalidos(mensaje, {'campos': {'codigo': [mensaje]}})
+    return repuesto
+
+
+def desactivar_repuesto(repuesto_id):
+    return actualizar_repuesto(repuesto_id, {'activo': False})
+
+
+def registrar_ingreso_stock(repuesto_id, cantidad, motivo, usuario):
+    with transaction.atomic():
+        repuesto = Repuesto.objects.select_for_update().filter(pk=repuesto_id).first()
+        if repuesto is None:
+            raise NoEncontrado(f'No existe el repuesto {repuesto_id}.')
+        if not repuesto.activo:
+            raise DatosInvalidos('No se puede ingresar stock a un repuesto inactivo.')
+        repuesto.stock += cantidad
+        repuesto.save(update_fields=['stock'])
+        MovimientoStock.objects.create(
+            repuesto=repuesto,
+            orden=None,
+            tipo=constantes.MOVIMIENTO_INGRESO,
+            cantidad=cantidad,
+            motivo=motivo.strip() or 'Ingreso de stock',
+            usuario=usuario,
+        )
+    return repuesto
+
+
+def _resolver_usuario_mecanico(usuario_id, mecanico_id=None):
+    if usuario_id is None:
+        return None
+    User = get_user_model()
+    usuario = User.objects.filter(pk=usuario_id).first()
+    if usuario is None:
+        mensaje = 'El usuario indicado no existe.'
+        raise DatosInvalidos(mensaje, {'campos': {'usuario_id': [mensaje]}})
+    existe = Mecanico.objects.filter(usuario_id=usuario.pk)
+    if mecanico_id is not None:
+        existe = existe.exclude(pk=mecanico_id)
+    if existe.exists():
+        mensaje = 'Este usuario ya está asociado a otro mecánico.'
+        raise DatosInvalidos(mensaje, {'campos': {'usuario_id': [mensaje]}})
+    return usuario
+
+
+def listar_mecanicos(usuario, incluir_inactivos=False):
+    _exigir_admin_inactivos(usuario, incluir_inactivos)
+    consulta = Mecanico.objects.select_related('usuario')
+    if not incluir_inactivos:
+        consulta = consulta.filter(activo=True)
+    return consulta.order_by('nombre')
+
+
+def obtener_mecanico(mecanico_id, usuario):
+    consulta = Mecanico.objects.select_related('usuario')
+    if obtener_rol(usuario) != constantes.ROL_ADMIN:
+        consulta = consulta.filter(activo=True)
+    mecanico = consulta.filter(pk=mecanico_id).first()
+    if mecanico is None:
+        raise NoEncontrado(f'No existe el mecánico {mecanico_id}.')
+    return mecanico
+
+
+def crear_mecanico(datos):
+    try:
+        with transaction.atomic():
+            usuario = _resolver_usuario_mecanico(datos.get('usuario_id'))
+            return Mecanico.objects.create(
+                nombre=datos['nombre'],
+                usuario=usuario,
+                activo=datos['activo'],
+            )
+    except IntegrityError:
+        mensaje = 'Este usuario ya está asociado a otro mecánico.'
+        raise DatosInvalidos(mensaje, {'campos': {'usuario_id': [mensaje]}})
+
+
+def actualizar_mecanico(mecanico_id, datos):
+    try:
+        with transaction.atomic():
+            mecanico = Mecanico.objects.select_for_update().filter(pk=mecanico_id).first()
+            if mecanico is None:
+                raise NoEncontrado(f'No existe el mecánico {mecanico_id}.')
+            if 'usuario_id' in datos:
+                mecanico.usuario = _resolver_usuario_mecanico(
+                    datos['usuario_id'], mecanico.pk
+                )
+            for campo in ('nombre', 'activo'):
+                if campo in datos:
+                    setattr(mecanico, campo, datos[campo])
+            mecanico.save()
+    except IntegrityError:
+        mensaje = 'Este usuario ya está asociado a otro mecánico.'
+        raise DatosInvalidos(mensaje, {'campos': {'usuario_id': [mensaje]}})
+    return mecanico
+
+
+def desactivar_mecanico(mecanico_id):
+    return actualizar_mecanico(mecanico_id, {'activo': False})
+
+
+def listar_bahias(usuario, incluir_inactivos=False):
+    _exigir_admin_inactivos(usuario, incluir_inactivos)
+    consulta = Bahia.objects.all() if incluir_inactivos else Bahia.objects.filter(activo=True)
+    return consulta.order_by('nombre')
+
+
+def obtener_bahia(bahia_id, usuario):
+    consulta = Bahia.objects.all()
+    if obtener_rol(usuario) != constantes.ROL_ADMIN:
+        consulta = consulta.filter(activo=True)
+    bahia = consulta.filter(pk=bahia_id).first()
+    if bahia is None:
+        raise NoEncontrado(f'No existe la bahía {bahia_id}.')
+    return bahia
+
+
+def crear_bahia(datos):
+    nombre = datos['nombre']
+    if Bahia.objects.filter(nombre__iexact=nombre).exists():
+        mensaje = 'Ya existe una bahía con ese nombre.'
+        raise DatosInvalidos(mensaje, {'campos': {'nombre': [mensaje]}})
+    try:
+        return Bahia.objects.create(nombre=nombre, activo=datos['activo'])
+    except IntegrityError:
+        mensaje = 'Ya existe una bahía con ese nombre.'
+        raise DatosInvalidos(mensaje, {'campos': {'nombre': [mensaje]}})
+
+
+def actualizar_bahia(bahia_id, datos):
+    try:
+        with transaction.atomic():
+            bahia = Bahia.objects.select_for_update().filter(pk=bahia_id).first()
+            if bahia is None:
+                raise NoEncontrado(f'No existe la bahía {bahia_id}.')
+            if 'nombre' in datos:
+                nombre = datos['nombre']
+                if Bahia.objects.filter(nombre__iexact=nombre).exclude(pk=bahia.pk).exists():
+                    mensaje = 'Ya existe una bahía con ese nombre.'
+                    raise DatosInvalidos(mensaje, {'campos': {'nombre': [mensaje]}})
+                bahia.nombre = nombre
+            if 'activo' in datos:
+                if not datos['activo'] and Orden.objects.filter(
+                    bahia=bahia, estado__in=constantes.ESTADOS_EN_BAHIA
+                ).exists():
+                    raise BahiaOcupada(
+                        'No puedes desactivar la bahía mientras tiene un vehículo en reparación.'
+                    )
+                bahia.activo = datos['activo']
+            bahia.save()
+    except IntegrityError:
+        mensaje = 'Ya existe una bahía con ese nombre.'
+        raise DatosInvalidos(mensaje, {'campos': {'nombre': [mensaje]}})
+    return bahia
+
+
+def desactivar_bahia(bahia_id):
+    return actualizar_bahia(bahia_id, {'activo': False})
+
+
+def listar_servicios(usuario, incluir_inactivos=False):
+    _exigir_admin_inactivos(usuario, incluir_inactivos)
+    consulta = (
+        ServicioCatalogo.objects.all()
+        if incluir_inactivos
+        else ServicioCatalogo.objects.filter(activo=True)
+    )
+    return consulta.order_by('nombre')
+
+
+def obtener_servicio(servicio_id, usuario):
+    consulta = ServicioCatalogo.objects.all()
+    if obtener_rol(usuario) != constantes.ROL_ADMIN:
+        consulta = consulta.filter(activo=True)
+    servicio = consulta.filter(pk=servicio_id).first()
+    if servicio is None:
+        raise NoEncontrado(f'No existe el servicio {servicio_id}.')
+    return servicio
+
+
+def crear_servicio(datos):
+    return ServicioCatalogo.objects.create(
+        nombre=datos['nombre'],
+        precio_sugerido=datos['precio_sugerido'],
+        duracion_minutos=datos['duracion_minutos'],
+        activo=datos['activo'],
+    )
+
+
+def actualizar_servicio(servicio_id, datos):
+    with transaction.atomic():
+        servicio = (
+            ServicioCatalogo.objects.select_for_update()
+            .filter(pk=servicio_id)
+            .first()
+        )
+        if servicio is None:
+            raise NoEncontrado(f'No existe el servicio {servicio_id}.')
+        for campo in ('nombre', 'precio_sugerido', 'duracion_minutos', 'activo'):
+            if campo in datos:
+                setattr(servicio, campo, datos[campo])
+        servicio.save()
+    return servicio
+
+
+def desactivar_servicio(servicio_id):
+    return actualizar_servicio(servicio_id, {'activo': False})
