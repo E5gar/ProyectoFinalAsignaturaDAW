@@ -10,7 +10,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource/fira-mono": "^5.3.1",
+    "@fontsource/hanken-grotesk": "^5.3.1",
     "@tailwindcss/vite": "^4.3.5",
     "axios": "^1.22.0",
     "class-variance-authority": "^0.7.1",
