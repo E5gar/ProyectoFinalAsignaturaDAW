@@ -22,3 +22,14 @@ export const reservarRepuestos = (id) => pedir('post', `/ordenes/${id}/reservar/
 export const entregarOrden = (id, datos) => pedir('post', `/ordenes/${id}/entregar/`, datos)
 export const anularOrden = (id, datos) => pedir('post', `/ordenes/${id}/anular/`, datos)
 export const listarCatalogo = (nombre) => pedir('get', `/${nombre}/`)
+
+async function pedirReal(method, url, data) {
+  const respuesta = await cliente.request({ method, url, data })
+  return respuesta.data
+}
+
+export const devolverRepuesto = (id, item, datos) => pedirReal('post', `/ordenes/${id}/repuestos/${item}/devolver/`, datos)
+export const registrarMerma = (id, item, datos) => pedirReal('post', `/ordenes/${id}/repuestos/${item}/merma/`, datos)
+export const revertirOrden = (id, datos) => pedirReal('post', `/ordenes/${id}/revertir/`, datos)
+export const corregirPlaca = (vehiculoId, placa) =>
+  pedirReal('patch', `/vehiculos/${vehiculoId}/corregir-placa/`, { placa })
