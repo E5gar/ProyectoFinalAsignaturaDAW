@@ -1,4 +1,5 @@
 import re
+from decimal import Decimal
 
 from rest_framework import serializers
 
@@ -11,6 +12,8 @@ from .models import (
     Mecanico,
     Orden,
     OrdenRepuesto,
+    Repuesto,
+    ServicioCatalogo,
     Vehiculo,
 )
 
@@ -253,3 +256,82 @@ class OrdenDetalleSerializer(serializers.ModelSerializer):
                 else None
             ),
         }
+
+
+class RepuestoCatalogoSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Repuesto
+        fields = ['id', 'codigo', 'nombre', 'precio', 'stock', 'stock_minimo']
+
+
+class ServicioCatalogoSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ServicioCatalogo
+        fields = ['id', 'nombre', 'precio_sugerido', 'duracion_minutos']
+
+
+class CambiarEstadoSerializer(serializers.Serializer):
+    estado = serializers.ChoiceField(choices=constantes.ESTADOS)
+    version = serializers.IntegerField(min_value=1)
+    motivo = serializers.CharField(allow_blank=True, default='')
+
+
+class AgregarRepuestoSerializer(serializers.Serializer):
+    repuesto_id = serializers.IntegerField(required=False, allow_null=True)
+    descripcion = serializers.CharField(
+        max_length=200, required=False, allow_blank=True
+    )
+    cantidad = serializers.IntegerField(min_value=1, default=1)
+    descuento = serializers.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        min_value=Decimal('0'),
+        default=Decimal('0.00'),
+    )
+    aporta_cliente = serializers.BooleanField(default=False)
+
+
+class AgregarManoObraSerializer(serializers.Serializer):
+    servicio_id = serializers.IntegerField(required=False, allow_null=True)
+    descripcion = serializers.CharField(
+        max_length=200, required=False, allow_blank=True
+    )
+    precio = serializers.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        min_value=Decimal('0'),
+        required=False,
+    )
+
+
+class EnviarPresupuestoSerializer(serializers.Serializer):
+    costo_revision = serializers.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        min_value=Decimal('0'),
+        required=False,
+    )
+    revision_informada = serializers.BooleanField(required=False)
+
+
+class ActualizarOrdenSerializer(serializers.Serializer):
+    version = serializers.IntegerField(min_value=1)
+    mecanico_id = serializers.IntegerField(required=False, allow_null=True)
+    bahia_id = serializers.IntegerField(required=False, allow_null=True)
+    fecha_prometida = serializers.DateTimeField(required=False, allow_null=True)
+    diagnostico = serializers.CharField(required=False, allow_blank=True)
+    notas_internas = serializers.CharField(required=False, allow_blank=True)
+    notas_cliente = serializers.CharField(required=False, allow_blank=True)
+    proximo_mantenimiento_fecha = serializers.DateField(
+        required=False, allow_null=True
+    )
+    proximo_mantenimiento_km = serializers.IntegerField(
+        required=False, allow_null=True, min_value=0
+    )
+    costo_revision = serializers.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        min_value=Decimal('0'),
+        required=False,
+    )
+    revision_informada = serializers.BooleanField(required=False)
