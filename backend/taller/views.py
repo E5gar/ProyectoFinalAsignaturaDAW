@@ -10,10 +10,12 @@ from .serializers import (
     ActualizarOrdenSerializer,
     AgregarManoObraSerializer,
     AgregarRepuestoSerializer,
+    AnularSerializer,
     BahiaResumenSerializer,
     CambiarEstadoSerializer,
     CrearOrdenSerializer,
     DecisionClienteSerializer,
+    EntregarSerializer,
     EnviarPresupuestoSerializer,
     LoginSerializer,
     MecanicoResumenSerializer,
@@ -23,6 +25,8 @@ from .serializers import (
     SeguimientoSerializer,
     ServicioCatalogoSerializer,
     VehiculoDetalleSerializer,
+    VehiculoResumenSerializer,
+    VisitaSerializer,
 )
 
 
@@ -179,3 +183,34 @@ class SeguimientoDecisionView(APIView):
         services.decidir_presupuesto(token, **datos.validated_data)
         orden = services.obtener_seguimiento(token)
         return Response(SeguimientoSerializer(orden).data)
+
+
+class VehiculoHistorialView(APIView):
+    def get(self, request, placa):
+        vehiculo, visitas = services.historial_vehiculo(placa)
+        return Response(
+            {
+                'vehiculo': VehiculoResumenSerializer(vehiculo).data,
+                'visitas': VisitaSerializer(visitas, many=True).data,
+            }
+        )
+
+
+class EntregarOrdenView(APIView):
+    def post(self, request, orden_id):
+        datos = EntregarSerializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        services.entregar_orden(
+            orden_id, usuario=request.user, **datos.validated_data
+        )
+        return respuesta_detalle(orden_id)
+
+
+class AnularOrdenView(APIView):
+    def post(self, request, orden_id):
+        datos = AnularSerializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        services.anular_orden(
+            orden_id, usuario=request.user, **datos.validated_data
+        )
+        return respuesta_detalle(orden_id)

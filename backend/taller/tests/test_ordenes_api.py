@@ -33,6 +33,8 @@ CAMPOS_DETALLE = {
     'proximo_mantenimiento_km',
     'presupuesto_enviado_en',
     'presupuesto_vence_en',
+    'costo_revision',
+    'revision_informada',
     'recoge_nombre',
     'recoge_dni',
     'fecha_ingreso',

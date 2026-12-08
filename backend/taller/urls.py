@@ -5,6 +5,11 @@ from . import views
 urlpatterns = [
     path('auth/login/', views.LoginView.as_view(), name='login'),
     path('vehiculos/<str:placa>/', views.VehiculoView.as_view(), name='vehiculo'),
+    path(
+        'vehiculos/<str:placa>/historial/',
+        views.VehiculoHistorialView.as_view(),
+        name='vehiculo-historial',
+    ),
     path('ordenes/', views.OrdenesView.as_view(), name='ordenes'),
     path(
         'ordenes/<int:orden_id>/',
@@ -45,6 +50,16 @@ urlpatterns = [
         'ordenes/<int:orden_id>/reservar/',
         views.ReservarOrdenView.as_view(),
         name='orden-reservar',
+    ),
+    path(
+        'ordenes/<int:orden_id>/entregar/',
+        views.EntregarOrdenView.as_view(),
+        name='orden-entregar',
+    ),
+    path(
+        'ordenes/<int:orden_id>/anular/',
+        views.AnularOrdenView.as_view(),
+        name='orden-anular',
     ),
     path(
         'publico/seguimiento/<str:token>/',
