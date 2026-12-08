@@ -14,10 +14,13 @@ import {
   ESTADOS_CERRADOS,
   ESTADOS_ENTREGABLES,
 } from '@/utils/acciones'
+import { puede } from '@/utils/permisos'
 
 export default function Acciones({ orden, ocupado, ejecutar }) {
   const [dialogo, setDialogo] = useState(null)
   const { id, estado, version } = orden
+  const recepcion = puede('recepcion')
+  const cambios = puede('taller') ? (CAMBIOS_DE_ESTADO[estado] ?? []) : []
 
   if (ESTADOS_CERRADOS.includes(estado)) {
     return <p className="text-muted-foreground">Esta orden está cerrada.</p>
@@ -25,7 +28,7 @@ export default function Acciones({ orden, ocupado, ejecutar }) {
 
   return (
     <div className="flex flex-wrap gap-2">
-      {(CAMBIOS_DE_ESTADO[estado] ?? []).map((cambio) => (
+      {cambios.map((cambio) => (
         <Button
           key={cambio.estado}
           disabled={ocupado}
@@ -34,22 +37,22 @@ export default function Acciones({ orden, ocupado, ejecutar }) {
           {cambio.texto}
         </Button>
       ))}
-      {(estado === 'DIAGNOSTICO' || estado === 'PRESUPUESTADO') && (
+      {recepcion && (estado === 'DIAGNOSTICO' || estado === 'PRESUPUESTADO') && (
         <Button disabled={ocupado} onClick={() => ejecutar(() => enviarPresupuesto(id), 'Presupuesto enviado')}>
           {estado === 'DIAGNOSTICO' ? 'Enviar presupuesto' : 'Reenviar presupuesto'}
         </Button>
       )}
-      {estado === 'ESPERANDO_REPUESTO' && (
+      {recepcion && estado === 'ESPERANDO_REPUESTO' && (
         <Button disabled={ocupado} onClick={() => ejecutar(() => reservarRepuestos(id), 'Repuestos reservados')}>
           Reservar repuestos
         </Button>
       )}
-      {ESTADOS_ENTREGABLES.includes(estado) && (
+      {recepcion && ESTADOS_ENTREGABLES.includes(estado) && (
         <Button disabled={ocupado} onClick={() => setDialogo('entregar')}>
           Entregar vehículo
         </Button>
       )}
-      {ESTADOS_ANULABLES.includes(estado) && (
+      {recepcion && ESTADOS_ANULABLES.includes(estado) && (
         <Button variant="outline" disabled={ocupado} onClick={() => setDialogo('anular')}>
           Anular orden
         </Button>

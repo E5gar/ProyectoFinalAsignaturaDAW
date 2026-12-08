@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ESTADOS_CERRADOS } from '@/utils/acciones'
 import { mensajeDeError } from '@/utils/errores'
+import { puede } from '@/utils/permisos'
 import { COMBUSTIBLES, REVISIONES } from '@/utils/recepcion'
 
 const ETIQUETA = 'font-mono text-xs uppercase tracking-[0.12em] text-muted-foreground'
@@ -148,7 +149,7 @@ function Detalle({ id }) {
         />
       </Seccion>
 
-      {orden.enlace?.token && CON_ENLACE.includes(orden.estado) && (
+      {puede('recepcion') && orden.enlace?.token && CON_ENLACE.includes(orden.estado) && (
         <Seccion titulo="Enlace para el cliente">
           <Compartir orden={orden} />
         </Seccion>
