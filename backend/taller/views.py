@@ -26,8 +26,10 @@ from .serializers import (
     CambiarEstadoSerializer,
     CrearOrdenSerializer,
     DecisionClienteSerializer,
+    DevolverRepuestoSerializer,
     EntregarSerializer,
     EnviarPresupuestoSerializer,
+    HistorialSerializer,
     IndicadoresFiltroSerializer,
     IngresoStockSerializer,
     LoginSerializer,
@@ -467,3 +469,32 @@ class SeguimientoDecisionView(APIView):
         services.decidir_presupuesto(token, **datos.validated_data)
         orden = services.obtener_seguimiento(token)
         return Response(SeguimientoSerializer(orden).data)
+
+
+class OrdenHistorialView(APIView):
+    permission_classes = [CualquierRol]
+
+    def get(self, request, orden_id):
+        exigir_orden_propia(request.user, orden_id)
+        orden = services.obtener_orden(orden_id)
+        return Response(HistorialSerializer(orden.historial.all(), many=True).data)
+
+
+class DevolverRepuestoView(APIView):
+    permission_classes = [AdminOMecanico]
+
+    def post(self, request, orden_id, item_id):
+        exigir_orden_propia(request.user, orden_id)
+        datos = DevolverRepuestoSerializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        services.devolver_sobrante(
+            orden_id, item_id, usuario=request.user, **datos.validated_data
+        )
+        return respuesta_detalle(orden_id)
+
+
+class AlertasView(APIView):
+    permission_classes = [AdminORecepcion]
+
+    def get(self, request):
+        return Response(services.obtener_alertas())

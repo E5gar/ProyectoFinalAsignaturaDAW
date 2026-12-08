@@ -579,3 +579,8 @@ class ServicioActualizarSerializer(serializers.Serializer):
     )
     duracion_minutos = serializers.IntegerField(min_value=1, required=False)
     activo = serializers.BooleanField(required=False)
+
+
+class DevolverRepuestoSerializer(serializers.Serializer):
+    cantidad = serializers.IntegerField(min_value=1, required=False)
+    motivo = serializers.CharField(max_length=500, allow_blank=True, default='')

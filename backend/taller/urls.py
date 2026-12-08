@@ -62,6 +62,16 @@ urlpatterns = [
         name='orden-anular',
     ),
     path(
+        'ordenes/<int:orden_id>/historial/',
+        views.OrdenHistorialView.as_view(),
+        name='orden-historial',
+    ),
+    path(
+        'ordenes/<int:orden_id>/repuestos/<int:item_id>/devolver/',
+        views.DevolverRepuestoView.as_view(),
+        name='orden-repuesto-devolver',
+    ),
+    path(
         'publico/seguimiento/<str:token>/',
         views.SeguimientoView.as_view(),
         name='seguimiento',
@@ -72,6 +82,7 @@ urlpatterns = [
         name='seguimiento-decision',
     ),
     path('indicadores/', views.IndicadoresView.as_view(), name='indicadores'),
+    path('alertas/', views.AlertasView.as_view(), name='alertas'),
     path('repuestos/', views.RepuestosView.as_view(), name='repuestos'),
     path(
         'repuestos/<int:repuesto_id>/',
