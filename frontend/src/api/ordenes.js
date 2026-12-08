@@ -1,5 +1,6 @@
 import cliente from '@/api/cliente'
 import { ORDENES_SIMULADAS } from '@/api/simulados/ordenes'
+import { simularCreacion } from '@/api/simulados/recepcion'
 
 const USAR_DATOS_SIMULADOS = import.meta.env.VITE_DATOS_SIMULADOS === 'true'
 
@@ -27,5 +28,13 @@ export async function listarOrdenes({ estado, buscar }) {
   const { data } = await cliente.get('/ordenes/', {
     params: { estado: estado || undefined, buscar: buscar || undefined },
   })
+  return data
+}
+
+export async function crearOrden(datos) {
+  if (USAR_DATOS_SIMULADOS) {
+    return simularCreacion(datos)
+  }
+  const { data } = await cliente.post('/ordenes/', datos)
   return data
 }
