@@ -3,6 +3,7 @@ import Marco from '@/components/Marco'
 import RutaProtegida from '@/components/RutaProtegida'
 import { Toaster } from '@/components/ui/sonner'
 import DetalleOrden from '@/pages/DetalleOrden'
+import Indicadores from '@/pages/Indicadores'
 import Login from '@/pages/Login'
 import NuevaOrden from '@/pages/NuevaOrden'
 import Ordenes from '@/pages/Ordenes'
@@ -19,6 +20,7 @@ export default function App() {
             <Route path="/ordenes" element={<Ordenes />} />
             <Route path="/ordenes/nueva" element={<NuevaOrden />} />
             <Route path="/ordenes/:id" element={<DetalleOrden />} />
+            <Route path="/indicadores" element={<Indicadores />} />
           </Route>
         </Route>
         <Route path="*" element={<Navigate to="/ordenes" replace />} />
