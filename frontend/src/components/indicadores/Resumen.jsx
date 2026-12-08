@@ -4,9 +4,9 @@ import { formatearHoras } from '@/utils/horas'
 export default function Resumen({ resumen }) {
   const cifras = [
     { nombre: 'Órdenes terminadas', valor: resumen.ordenes_terminadas },
-    { nombre: 'Tiempo total', valor: resumen.promedio_total_horas, formato: formatearHoras },
-    { nombre: 'Tiempo detenido', valor: resumen.promedio_detenido_horas, formato: formatearHoras },
-    { nombre: 'Tiempo efectivo', valor: resumen.promedio_efectivo_horas, formato: formatearHoras },
+    { nombre: 'Promedio total', valor: resumen.promedio_total_horas, formato: formatearHoras },
+    { nombre: 'Promedio detenido', valor: resumen.promedio_detenido_horas, formato: formatearHoras },
+    { nombre: 'Promedio efectivo', valor: resumen.promedio_efectivo_horas, formato: formatearHoras },
   ]
 
   return (
