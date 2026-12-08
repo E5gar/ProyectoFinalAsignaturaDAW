@@ -879,3 +879,110 @@ def reservar_orden(orden_id, usuario):
             orden, constantes.APROBADO, usuario, constantes.ACTOR_PERSONAL
         )
     return orden
+
+
+def _devolver_stock(orden, motivo, usuario):
+    lineas = list(
+        orden.repuestos.filter(stock_descontado=True, repuesto__isnull=False)
+    )
+    if not lineas:
+        return
+    pedidos = {}
+    for linea in lineas:
+        pedidos[linea.repuesto_id] = pedidos.get(linea.repuesto_id, 0) + linea.cantidad
+    bloqueados = {
+        repuesto.pk: repuesto
+        for repuesto in Repuesto.objects.select_for_update()
+        .filter(pk__in=list(pedidos))
+        .order_by('pk')
+    }
+    for repuesto_id, cantidad in pedidos.items():
+        repuesto = bloqueados[repuesto_id]
+        repuesto.stock += cantidad
+        repuesto.save(update_fields=['stock'])
+    for linea in lineas:
+        MovimientoStock.objects.create(
+            repuesto_id=linea.repuesto_id,
+            orden=orden,
+            tipo=constantes.MOVIMIENTO_DEVOLUCION,
+            cantidad=linea.cantidad,
+            motivo=motivo,
+            usuario=usuario,
+        )
+        linea.stock_descontado = False
+        linea.save(update_fields=['stock_descontado'])
+
+
+def entregar_orden(orden_id, nombre, dni, usuario, version=None):
+    destinos = {
+        constantes.LISTO: constantes.ENTREGADO,
+        constantes.RECHAZADO: constantes.ENTREGADO_SIN_REPARAR,
+    }
+    with transaction.atomic():
+        orden = _bloquear_orden(orden_id)
+        if version is not None:
+            _comprobar_version(orden, version)
+        if orden.estado in constantes.ESTADOS_CERRADOS:
+            raise OrdenCerrada()
+        destino = destinos.get(orden.estado)
+        if destino is None:
+            raise TransicionInvalida(
+                'Solo se entrega una orden Lista o Rechazada. '
+                f'Esta orden está en {ETIQUETAS_ESTADO[orden.estado]}.'
+            )
+        ahora = timezone.now()
+        orden.recoge_nombre = nombre.strip()
+        orden.recoge_dni = dni
+        orden.fecha_entrega = ahora
+        orden.enlace_expira_en = ahora + timedelta(
+            days=constantes.VIGENCIA_ENLACE_DIAS
+        )
+        orden.save(
+            update_fields=[
+                'recoge_nombre',
+                'recoge_dni',
+                'fecha_entrega',
+                'enlace_expira_en',
+            ]
+        )
+        _registrar_cambio_de_estado(
+            orden, destino, usuario, constantes.ACTOR_PERSONAL
+        )
+    return orden
+
+
+def anular_orden(orden_id, motivo, usuario, version=None):
+    with transaction.atomic():
+        orden = _bloquear_orden(orden_id)
+        if version is not None:
+            _comprobar_version(orden, version)
+        if orden.estado in constantes.ESTADOS_CERRADOS:
+            raise OrdenCerrada()
+        if orden.estado in constantes.ESTADOS_EN_BAHIA:
+            raise TransicionInvalida(
+                'Una orden en reparación o en control de calidad no se puede anular.'
+            )
+        if constantes.ANULADA not in constantes.TRANSICIONES.get(orden.estado, ()):
+            raise TransicionInvalida(
+                f'No se puede anular una orden en {ETIQUETAS_ESTADO[orden.estado]}.'
+            )
+        _devolver_stock(orden, f'Anulación de la orden: {motivo}', usuario)
+        orden.enlace_expira_en = timezone.now() + timedelta(
+            days=constantes.VIGENCIA_ENLACE_DIAS
+        )
+        orden.save(update_fields=['enlace_expira_en'])
+        _registrar_cambio_de_estado(
+            orden, constantes.ANULADA, usuario, constantes.ACTOR_PERSONAL, motivo
+        )
+    return orden
+
+
+def historial_vehiculo(placa):
+    vehiculo = buscar_vehiculo(placa)
+    visitas = (
+        Orden.objects.filter(vehiculo=vehiculo)
+        .select_related('cliente', 'mecanico')
+        .prefetch_related('repuestos', 'mano_obra')
+        .order_by('-fecha_ingreso', '-id')
+    )
+    return vehiculo, visitas
