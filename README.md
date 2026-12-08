@@ -210,3 +210,12 @@ frontend/
 ## Parámetros
 
 Los valores del negocio viven en `backend/taller/constantes.py`: IGV, vigencia del presupuesto y del enlace, intentos y minutos de bloqueo, umbrales de alertas y el límite de peticiones del enlace público.
+
+## Créditos
+
+Fotos de Pexels:
+
+- `frontend/public/img/login.jpg`: [Paco DP](https://www.pexels.com/es-es/foto/taller-de-coches-rusticos-con-herramientas-y-maquinaria-34337558/).
+- `frontend/public/img/seguimiento.jpg`: [Jose Ricardo Barraza Morachis](https://www.pexels.com/es-es/foto/industria-vehiculo-tecnologia-tienda-4116196/).
+
+Logo: versión digital de la identidad de Mecánica Automotriz Todo Racing, usada para identificar al taller de referencia.
