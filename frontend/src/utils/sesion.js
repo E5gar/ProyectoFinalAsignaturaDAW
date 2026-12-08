@@ -1,6 +1,4 @@
-import { CLAVE_TOKEN } from '@/api/cliente'
-
-const CLAVE_USUARIO = 'usuario'
+import { CLAVE_TOKEN, CLAVE_USUARIO } from '@/api/cliente'
 
 export function guardarSesion({ token, rol, usuario, nombre }) {
   localStorage.setItem(CLAVE_TOKEN, token)
