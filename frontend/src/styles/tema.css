@@ -1,0 +1,74 @@
+@import "@fontsource/hanken-grotesk/500.css";
+@import "@fontsource/hanken-grotesk/600.css";
+@import "@fontsource/fira-mono/500.css";
+
+:root {
+  --background: #f1f1e7;
+  --foreground: #161815;
+  --card: #f1f1e7;
+  --card-foreground: #161815;
+  --popover: #f1f1e7;
+  --popover-foreground: #161815;
+  --primary: #161815;
+  --primary-foreground: #f1f1e7;
+  --secondary: #d5d4c2;
+  --secondary-foreground: #161815;
+  --muted: #e7e7db;
+  --muted-foreground: #666766;
+  --accent: #e7e7db;
+  --accent-foreground: #161815;
+  --destructive: #cc3366;
+  --acento-texto: #b02a5b;
+  --verde: #4a6b45;
+  --ocre: #8a6414;
+  --tinta-suave: #3c3e3b;
+  --border: color-mix(in srgb, var(--tinta-suave) 40%, transparent);
+  --input: color-mix(in srgb, var(--tinta-suave) 70%, transparent);
+  --ring: #161815;
+  --chart-1: var(--foreground);
+  --chart-2: var(--muted-foreground);
+  --chart-3: var(--secondary);
+  --radius: 2px;
+  color-scheme: light;
+}
+
+.dark {
+  --background: #161815;
+  --foreground: #e7e7db;
+  --card: #161815;
+  --card-foreground: #e7e7db;
+  --popover: #161815;
+  --popover-foreground: #e7e7db;
+  --primary: #e7e7db;
+  --primary-foreground: #161815;
+  --secondary: #3c3e3b;
+  --secondary-foreground: #e7e7db;
+  --muted: #1e201d;
+  --muted-foreground: #94948d;
+  --accent: #1e201d;
+  --accent-foreground: #e7e7db;
+  --destructive: #f06e96;
+  --acento-texto: #f06e96;
+  --verde: #8fb487;
+  --ocre: #d1a24a;
+  --tinta-suave: #b4b4ab;
+  --ring: #e7e7db;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --font-sans: "Hanken Grotesk", sans-serif;
+  --font-heading: "Hanken Grotesk", sans-serif;
+  --font-mono: "Fira Mono", monospace;
+  --color-acento-texto: var(--acento-texto);
+  --color-verde: var(--verde);
+  --color-ocre: var(--ocre);
+  --radius-sm: 2px;
+  --radius-md: 2px;
+  --radius-lg: 2px;
+  --radius-xl: 2px;
+}
+
+body {
+  font-weight: 500;
+}
