@@ -579,3 +579,30 @@ class ServicioActualizarSerializer(serializers.Serializer):
     )
     duracion_minutos = serializers.IntegerField(min_value=1, required=False)
     activo = serializers.BooleanField(required=False)
+
+
+class DevolverRepuestoSerializer(serializers.Serializer):
+    cantidad = serializers.IntegerField(min_value=1, required=False)
+    motivo = serializers.CharField(max_length=500, allow_blank=True, default='')
+
+
+class MermaSerializer(serializers.Serializer):
+    motivo = serializers.CharField(max_length=500)
+    cantidad = serializers.IntegerField(min_value=1, default=1)
+
+
+class RevertirSerializer(serializers.Serializer):
+    motivo = serializers.CharField(max_length=500)
+    version = serializers.IntegerField(min_value=1, required=False)
+
+
+class CorregirPlacaSerializer(serializers.Serializer):
+    placa = serializers.CharField(max_length=15)
+
+    def validate_placa(self, valor):
+        normalizada = services.normalizar_placa(valor)
+        if not re.fullmatch(r'[A-Z0-9]{5,10}', normalizada):
+            raise serializers.ValidationError(
+                'La placa debe tener entre 5 y 10 letras o números.'
+            )
+        return normalizada

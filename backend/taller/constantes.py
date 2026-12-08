@@ -141,3 +141,6 @@ CAMPOS_EDITABLES_MECANICO = (
     'proximo_mantenimiento_fecha',
     'proximo_mantenimiento_km',
 )
+
+
+ACCION_CORREGIR_PLACA = 'CORREGIR_PLACA'
