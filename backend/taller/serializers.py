@@ -423,3 +423,49 @@ class SeguimientoSerializer(serializers.ModelSerializer):
             }
             for hito in orden.historial.all()
         ]
+
+
+class EntregarSerializer(serializers.Serializer):
+    nombre = serializers.CharField(max_length=120)
+    dni = serializers.CharField(max_length=20)
+    version = serializers.IntegerField(min_value=1, required=False)
+
+    def validate_dni(self, valor):
+        longitud = constantes.LONGITUD_DNI
+        limpio = valor.strip()
+        if not re.fullmatch(r'[0-9]{%d}' % longitud, limpio):
+            raise serializers.ValidationError(
+                f'El DNI debe tener {longitud} dígitos.'
+            )
+        return limpio
+
+
+class AnularSerializer(serializers.Serializer):
+    motivo = serializers.CharField(max_length=500)
+    version = serializers.IntegerField(min_value=1, required=False)
+
+
+class VisitaSerializer(serializers.ModelSerializer):
+    cliente = serializers.CharField(source='cliente.nombre', read_only=True)
+    mecanico = serializers.SerializerMethodField()
+    total = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Orden
+        fields = [
+            'id',
+            'estado',
+            'fecha_ingreso',
+            'fecha_entrega',
+            'kilometraje',
+            'cliente',
+            'mecanico',
+            'diagnostico',
+            'total',
+        ]
+
+    def get_mecanico(self, orden):
+        return orden.mecanico.nombre if orden.mecanico else None
+
+    def get_total(self, orden):
+        return services.calcular_totales(orden)['total']
