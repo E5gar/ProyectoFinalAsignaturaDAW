@@ -72,8 +72,33 @@ urlpatterns = [
         name='seguimiento-decision',
     ),
     path('indicadores/', views.IndicadoresView.as_view(), name='indicadores'),
-    path('repuestos/', views.CatalogoRepuestosView.as_view(), name='repuestos'),
-    path('mecanicos/', views.CatalogoMecanicosView.as_view(), name='mecanicos'),
-    path('bahias/', views.CatalogoBahiasView.as_view(), name='bahias'),
-    path('servicios/', views.CatalogoServiciosView.as_view(), name='servicios'),
+    path('repuestos/', views.RepuestosView.as_view(), name='repuestos'),
+    path(
+        'repuestos/<int:repuesto_id>/',
+        views.RepuestoDetalleView.as_view(),
+        name='repuesto-detalle',
+    ),
+    path(
+        'repuestos/<int:repuesto_id>/ingreso/',
+        views.RepuestoIngresoView.as_view(),
+        name='repuesto-ingreso',
+    ),
+    path('mecanicos/', views.MecanicosView.as_view(), name='mecanicos'),
+    path(
+        'mecanicos/<int:mecanico_id>/',
+        views.MecanicoDetalleView.as_view(),
+        name='mecanico-detalle',
+    ),
+    path('bahias/', views.BahiasView.as_view(), name='bahias'),
+    path(
+        'bahias/<int:bahia_id>/',
+        views.BahiaDetalleView.as_view(),
+        name='bahia-detalle',
+    ),
+    path('servicios/', views.ServiciosView.as_view(), name='servicios'),
+    path(
+        'servicios/<int:servicio_id>/',
+        views.ServicioDetalleView.as_view(),
+        name='servicio-detalle',
+    ),
 ]
