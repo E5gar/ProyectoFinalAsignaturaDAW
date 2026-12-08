@@ -335,3 +335,89 @@ class ActualizarOrdenSerializer(serializers.Serializer):
         required=False,
     )
     revision_informada = serializers.BooleanField(required=False)
+
+
+class DecisionItemSerializer(serializers.Serializer):
+    tipo = serializers.ChoiceField(choices=['repuesto', 'mano_obra'])
+    id = serializers.IntegerField(min_value=1)
+    aprobado = serializers.BooleanField()
+
+
+class DecisionClienteSerializer(serializers.Serializer):
+    codigo = serializers.CharField(max_length=20)
+    decisiones = DecisionItemSerializer(many=True)
+
+    def validate_codigo(self, valor):
+        digitos = constantes.DIGITOS_CODIGO_CELULAR
+        limpio = valor.strip()
+        if not re.fullmatch(r'[0-9]{%d}' % digitos, limpio):
+            raise serializers.ValidationError(
+                f'Ingresa los últimos {digitos} dígitos de tu celular.'
+            )
+        return limpio
+
+
+class SeguimientoSerializer(serializers.ModelSerializer):
+    placa = serializers.CharField(source='vehiculo.placa', read_only=True)
+    vence_en = serializers.DateTimeField(
+        source='presupuesto_vence_en', read_only=True
+    )
+    puede_decidir = serializers.SerializerMethodField()
+    items = serializers.SerializerMethodField()
+    totales = serializers.SerializerMethodField()
+    historial = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Orden
+        fields = [
+            'placa',
+            'estado',
+            'fecha_prometida',
+            'notas_cliente',
+            'vence_en',
+            'puede_decidir',
+            'items',
+            'totales',
+            'historial',
+        ]
+
+    def get_puede_decidir(self, orden):
+        return services.puede_decidir(orden)
+
+    def get_items(self, orden):
+        items = [
+            {
+                'tipo': 'repuesto',
+                'id': linea.pk,
+                'descripcion': linea.descripcion,
+                'cantidad': linea.cantidad,
+                'precio': str(linea.precio),
+                'decision': linea.decision,
+            }
+            for linea in sorted(orden.repuestos.all(), key=lambda r: r.pk)
+        ]
+        items += [
+            {
+                'tipo': 'mano_obra',
+                'id': trabajo.pk,
+                'descripcion': trabajo.descripcion,
+                'cantidad': 1,
+                'precio': str(trabajo.precio),
+                'decision': trabajo.decision,
+            }
+            for trabajo in sorted(orden.mano_obra.all(), key=lambda t: t.pk)
+        ]
+        return items
+
+    def get_totales(self, orden):
+        return services.calcular_totales(orden)
+
+    def get_historial(self, orden):
+        campo = serializers.DateTimeField()
+        return [
+            {
+                'estado': hito.estado_nuevo,
+                'fecha': campo.to_representation(hito.fecha),
+            }
+            for hito in orden.historial.all()
+        ]

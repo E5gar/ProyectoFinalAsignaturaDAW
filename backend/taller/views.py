@@ -1,9 +1,10 @@
 from rest_framework import generics, status
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
+from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 
-from . import services
+from . import constantes, services
 from .models import Bahia, Mecanico, Repuesto, ServicioCatalogo
 from .serializers import (
     ActualizarOrdenSerializer,
@@ -12,12 +13,14 @@ from .serializers import (
     BahiaResumenSerializer,
     CambiarEstadoSerializer,
     CrearOrdenSerializer,
+    DecisionClienteSerializer,
     EnviarPresupuestoSerializer,
     LoginSerializer,
     MecanicoResumenSerializer,
     OrdenDetalleSerializer,
     OrdenListaSerializer,
     RepuestoCatalogoSerializer,
+    SeguimientoSerializer,
     ServicioCatalogoSerializer,
     VehiculoDetalleSerializer,
 )
@@ -140,3 +143,39 @@ class CatalogoBahiasView(generics.ListAPIView):
 class CatalogoServiciosView(generics.ListAPIView):
     queryset = ServicioCatalogo.objects.filter(activo=True).order_by('nombre')
     serializer_class = ServicioCatalogoSerializer
+
+
+class LimiteSeguimiento(AnonRateThrottle):
+    scope = 'seguimiento'
+
+    def get_rate(self):
+        return constantes.LIMITE_SEGUIMIENTO
+
+
+class ReservarOrdenView(APIView):
+    def post(self, request, orden_id):
+        services.reservar_orden(orden_id, request.user)
+        return respuesta_detalle(orden_id)
+
+
+class SeguimientoView(APIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    throttle_classes = [LimiteSeguimiento]
+
+    def get(self, request, token):
+        orden = services.obtener_seguimiento(token)
+        return Response(SeguimientoSerializer(orden).data)
+
+
+class SeguimientoDecisionView(APIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    throttle_classes = [LimiteSeguimiento]
+
+    def post(self, request, token):
+        datos = DecisionClienteSerializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        services.decidir_presupuesto(token, **datos.validated_data)
+        orden = services.obtener_seguimiento(token)
+        return Response(SeguimientoSerializer(orden).data)
