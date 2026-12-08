@@ -16,15 +16,17 @@ export default function Catalogos() {
       </h1>
 
       <Tabs value={clave} onValueChange={setClave} className="mt-8">
-        <div className="overflow-x-auto pb-2">
-          <TabsList variant="line">
-            {CATALOGOS.map(({ clave: valor, titulo }) => (
-              <TabsTrigger key={valor} value={valor} className="px-3 font-mono text-xs uppercase tracking-[0.12em]">
-                {titulo}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </div>
+        <TabsList variant="line" className="w-full flex-wrap justify-start gap-y-3 group-data-horizontal/tabs:h-auto">
+          {CATALOGOS.map(({ clave: valor, titulo }) => (
+            <TabsTrigger
+              key={valor}
+              value={valor}
+              className="h-8 flex-none px-3 font-mono text-xs uppercase tracking-[0.12em]"
+            >
+              {titulo}
+            </TabsTrigger>
+          ))}
+        </TabsList>
         {CATALOGOS.map((definicion) => (
           <TabsContent key={definicion.clave} value={definicion.clave} className="mt-6 text-base">
             <CatalogoAdmin definicion={definicion} />
