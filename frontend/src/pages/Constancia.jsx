@@ -10,6 +10,7 @@ import { useImpresionClara } from '@/hooks/useImpresionClara'
 import { mensajeDeError } from '@/utils/errores'
 import { formatearFecha } from '@/utils/formato'
 import { COMBUSTIBLES, REVISIONES } from '@/utils/recepcion'
+import { DIRECCION, TELEFONO } from '@/utils/taller'
 
 const ETIQUETA = 'font-mono text-xs uppercase tracking-[0.12em] text-muted-foreground'
 
@@ -106,7 +107,8 @@ function Documento({ id }) {
         <header className="flex flex-wrap items-end justify-between gap-4 border-b-2 border-foreground pb-4">
           <div className="grid gap-2">
             <Logo className="h-8" />
-            <p className={ETIQUETA}>Jr. Atalaya, El Tambo, Huancayo</p>
+            <p className={ETIQUETA}>{DIRECCION}</p>
+            <p className={ETIQUETA}>Tel. {TELEFONO}</p>
           </div>
           <div className="text-right">
             <p className={ETIQUETA}>Constancia de recepción</p>
