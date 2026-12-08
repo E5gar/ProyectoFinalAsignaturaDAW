@@ -17,6 +17,7 @@ from .serializers import (
     DecisionClienteSerializer,
     EntregarSerializer,
     EnviarPresupuestoSerializer,
+    IndicadoresFiltroSerializer,
     LoginSerializer,
     MecanicoResumenSerializer,
     OrdenDetalleSerializer,
@@ -214,3 +215,13 @@ class AnularOrdenView(APIView):
             orden_id, usuario=request.user, **datos.validated_data
         )
         return respuesta_detalle(orden_id)
+
+
+class IndicadoresView(APIView):
+    def get(self, request):
+        parametros = {
+            clave: valor for clave, valor in request.query_params.items() if valor
+        }
+        filtro = IndicadoresFiltroSerializer(data=parametros)
+        filtro.is_valid(raise_exception=True)
+        return Response(services.calcular_indicadores(**filtro.validated_data))

@@ -71,6 +71,7 @@ urlpatterns = [
         views.SeguimientoDecisionView.as_view(),
         name='seguimiento-decision',
     ),
+    path('indicadores/', views.IndicadoresView.as_view(), name='indicadores'),
     path('repuestos/', views.CatalogoRepuestosView.as_view(), name='repuestos'),
     path('mecanicos/', views.CatalogoMecanicosView.as_view(), name='mecanicos'),
     path('bahias/', views.CatalogoBahiasView.as_view(), name='bahias'),
