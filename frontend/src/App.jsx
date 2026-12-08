@@ -3,6 +3,7 @@ import Marco from '@/components/Marco'
 import RutaProtegida from '@/components/RutaProtegida'
 import { Toaster } from '@/components/ui/sonner'
 import DetalleOrden from '@/pages/DetalleOrden'
+import Historial from '@/pages/Historial'
 import Indicadores from '@/pages/Indicadores'
 import Login from '@/pages/Login'
 import NuevaOrden from '@/pages/NuevaOrden'
@@ -20,6 +21,7 @@ export default function App() {
             <Route path="/ordenes" element={<Ordenes />} />
             <Route element={<RutaProtegida permiso="recepcion" />}>
               <Route path="/ordenes/nueva" element={<NuevaOrden />} />
+              <Route path="/vehiculos/:placa" element={<Historial />} />
             </Route>
             <Route path="/ordenes/:id" element={<DetalleOrden />} />
             <Route element={<RutaProtegida permiso="indicadores" />}>
