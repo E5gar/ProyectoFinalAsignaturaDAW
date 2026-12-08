@@ -41,7 +41,7 @@ export default function Marco() {
                   <Menu />
                 </Button>
               </SheetTrigger>
-              <SheetContent side="left" aria-describedby={undefined}>
+              <SheetContent side="right" aria-describedby={undefined}>
                 <div className="grid justify-items-start gap-4 p-6">
                   <SheetTitle>Todo Racing</SheetTitle>
                   <nav className="grid gap-2">
