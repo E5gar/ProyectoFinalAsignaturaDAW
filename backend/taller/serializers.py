@@ -469,3 +469,17 @@ class VisitaSerializer(serializers.ModelSerializer):
 
     def get_total(self, orden):
         return services.calcular_totales(orden)['total']
+
+
+class IndicadoresFiltroSerializer(serializers.Serializer):
+    desde = serializers.DateField(required=False)
+    hasta = serializers.DateField(required=False)
+
+    def validate(self, datos):
+        desde = datos.get('desde')
+        hasta = datos.get('hasta')
+        if desde and hasta and desde > hasta:
+            raise serializers.ValidationError(
+                'La fecha inicial no puede ser posterior a la final.'
+            )
+        return datos
