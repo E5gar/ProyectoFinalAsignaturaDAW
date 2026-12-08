@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import Semaforo from '@/components/Semaforo'
 import { ESTADOS, ESTADOS_TABLERO } from '@/utils/estados'
 
@@ -18,15 +19,17 @@ export default function TableroOrdenes({ ordenes }) {
             {columna.length === 0 && <p className="py-4 text-sm text-muted-foreground">Sin órdenes</p>}
             <ul>
               {columna.map((orden) => (
-                <li key={orden.id} className="grid gap-1 border-b-[0.8px] py-4">
-                  <p className="font-mono text-sm">{orden.vehiculo.placa}</p>
-                  <p className="font-semibold">
-                    {orden.vehiculo.marca} {orden.vehiculo.modelo}
-                  </p>
-                  <p className="text-sm text-muted-foreground">
-                    {orden.cliente} · Orden {orden.id}
-                  </p>
-                  <Semaforo valor={orden.semaforo} />
+                <li key={orden.id} className="border-b-[0.8px]">
+                  <Link to={`/ordenes/${orden.id}`} className="grid gap-1 py-4 hover:bg-muted">
+                    <p className="font-mono text-sm">{orden.vehiculo.placa}</p>
+                    <p className="font-semibold">
+                      {orden.vehiculo.marca} {orden.vehiculo.modelo}
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      {orden.cliente} · Orden {orden.id}
+                    </p>
+                    <Semaforo valor={orden.semaforo} />
+                  </Link>
                 </li>
               ))}
             </ul>

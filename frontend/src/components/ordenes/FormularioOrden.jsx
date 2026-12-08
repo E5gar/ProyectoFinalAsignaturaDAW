@@ -37,7 +37,7 @@ export default function FormularioOrden({ placa, vehiculo }) {
   const [clave] = useState(() => crypto.randomUUID())
   const [valores, setValores] = useState(() => valoresIniciales(vehiculo))
   const [checklist, setChecklist] = useState(() =>
-    Object.fromEntries(REVISIONES.map((revision) => [revision, false])),
+    Object.fromEntries(REVISIONES.map((revision) => [revision.clave, false])),
   )
   const [fallo, setFallo] = useState(null)
   const [ultimoKilometraje, setUltimoKilometraje] = useState(null)
@@ -144,7 +144,7 @@ export default function FormularioOrden({ placa, vehiculo }) {
           </Campo>
 
           <div className="grid gap-2 sm:col-span-2 sm:grid-cols-3">
-            {REVISIONES.map((revision) => (
+            {REVISIONES.map(({ clave: revision, nombre }) => (
               <Label key={revision} className="flex min-h-11 items-center gap-2">
                 <Checkbox
                   checked={checklist[revision]}
@@ -152,7 +152,7 @@ export default function FormularioOrden({ placa, vehiculo }) {
                     setChecklist((actual) => ({ ...actual, [revision]: marcado === true }))
                   }
                 />
-                {revision}
+                {nombre}
               </Label>
             ))}
           </div>

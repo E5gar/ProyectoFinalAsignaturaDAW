@@ -9,3 +9,9 @@ const FECHA = new Intl.DateTimeFormat('es-PE', {
 export function formatearFecha(valor) {
   return valor ? FECHA.format(new Date(valor)) : 'Sin fecha'
 }
+
+export function aEntradaDeFecha(valor) {
+  if (!valor) return ''
+  const enLima = new Date(new Date(valor).getTime() - 5 * 60 * 60 * 1000)
+  return enLima.toISOString().slice(0, 16)
+}

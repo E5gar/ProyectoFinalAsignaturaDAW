@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import Marco from '@/components/Marco'
 import RutaProtegida from '@/components/RutaProtegida'
 import { Toaster } from '@/components/ui/sonner'
+import DetalleOrden from '@/pages/DetalleOrden'
 import Login from '@/pages/Login'
 import NuevaOrden from '@/pages/NuevaOrden'
 import Ordenes from '@/pages/Ordenes'
@@ -15,6 +16,7 @@ export default function App() {
           <Route element={<Marco />}>
             <Route path="/ordenes" element={<Ordenes />} />
             <Route path="/ordenes/nueva" element={<NuevaOrden />} />
+            <Route path="/ordenes/:id" element={<DetalleOrden />} />
           </Route>
         </Route>
         <Route path="*" element={<Navigate to="/ordenes" replace />} />
