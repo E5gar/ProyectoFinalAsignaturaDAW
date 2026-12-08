@@ -1,4 +1,4 @@
-﻿from django.core.exceptions import PermissionDenied as PermissionDeniedDjango
+from django.core.exceptions import PermissionDenied as PermissionDeniedDjango
 from django.http import Http404
 from django.test import TestCase
 from rest_framework.exceptions import (

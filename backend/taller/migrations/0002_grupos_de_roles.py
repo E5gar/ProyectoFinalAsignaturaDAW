@@ -1,4 +1,4 @@
-﻿from django.db import migrations
+from django.db import migrations
 
 ROLES = ('ADMIN', 'RECEPCION', 'MECANICO')
 
