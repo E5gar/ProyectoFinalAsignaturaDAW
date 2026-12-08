@@ -24,10 +24,13 @@ from .serializers import (
     BahiaCrearSerializer,
     BahiaResumenSerializer,
     CambiarEstadoSerializer,
+    CorregirPlacaSerializer,
     CrearOrdenSerializer,
     DecisionClienteSerializer,
+    DevolverRepuestoSerializer,
     EntregarSerializer,
     EnviarPresupuestoSerializer,
+    HistorialSerializer,
     IndicadoresFiltroSerializer,
     IngresoStockSerializer,
     LoginSerializer,
@@ -35,12 +38,14 @@ from .serializers import (
     MecanicoAdminSerializer,
     MecanicoCrearSerializer,
     MecanicoResumenSerializer,
+    MermaSerializer,
     OrdenDetalleSerializer,
     OrdenListaSerializer,
     RepuestoActualizarSerializer,
     RepuestoAdminSerializer,
     RepuestoCatalogoSerializer,
     RepuestoCrearSerializer,
+    RevertirSerializer,
     SeguimientoSerializer,
     ServicioActualizarSerializer,
     ServicioAdminSerializer,
@@ -126,7 +131,7 @@ class OrdenDetalleView(APIView):
         campos = [campo for campo in datos.validated_data if campo != 'version']
         exigir_campos_editables(request.user, campos)
         exigir_orden_propia(request.user, orden_id)
-        services.actualizar_orden(orden_id, datos.validated_data)
+        services.actualizar_orden(orden_id, datos.validated_data, usuario=request.user)
         return respuesta_detalle(orden_id)
 
 
@@ -467,3 +472,69 @@ class SeguimientoDecisionView(APIView):
         services.decidir_presupuesto(token, **datos.validated_data)
         orden = services.obtener_seguimiento(token)
         return Response(SeguimientoSerializer(orden).data)
+
+
+class OrdenHistorialView(APIView):
+    permission_classes = [CualquierRol]
+
+    def get(self, request, orden_id):
+        exigir_orden_propia(request.user, orden_id)
+        orden = services.obtener_orden(orden_id)
+        return Response(HistorialSerializer(orden.historial.all(), many=True).data)
+
+
+class DevolverRepuestoView(APIView):
+    permission_classes = [AdminOMecanico]
+
+    def post(self, request, orden_id, item_id):
+        exigir_orden_propia(request.user, orden_id)
+        datos = DevolverRepuestoSerializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        services.devolver_sobrante(
+            orden_id, item_id, usuario=request.user, **datos.validated_data
+        )
+        return respuesta_detalle(orden_id)
+
+
+class AlertasView(APIView):
+    permission_classes = [AdminORecepcion]
+
+    def get(self, request):
+        return Response(services.obtener_alertas())
+
+
+class MermaRepuestoView(APIView):
+    permission_classes = [AdminOMecanico]
+
+    def post(self, request, orden_id, item_id):
+        exigir_orden_propia(request.user, orden_id)
+        datos = MermaSerializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        services.registrar_merma(
+            orden_id, item_id, usuario=request.user, **datos.validated_data
+        )
+        return respuesta_detalle(orden_id)
+
+
+class RevertirOrdenView(APIView):
+    permission_classes = [SoloAdmin]
+
+    def post(self, request, orden_id):
+        datos = RevertirSerializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        services.revertir_estado(
+            orden_id, usuario=request.user, **datos.validated_data
+        )
+        return respuesta_detalle(orden_id)
+
+
+class CorregirPlacaView(APIView):
+    permission_classes = [SoloAdmin]
+
+    def patch(self, request, vehiculo_id):
+        datos = CorregirPlacaSerializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        vehiculo = services.corregir_placa(
+            vehiculo_id, datos.validated_data['placa'], request.user
+        )
+        return Response(VehiculoDetalleSerializer(vehiculo).data)
