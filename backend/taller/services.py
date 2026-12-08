@@ -22,6 +22,7 @@ from .excepciones import (
     KilometrajeMenor,
     NoAutenticado,
     NoEncontrado,
+    PlacaDuplicada,
     OrdenAbierta,
     OrdenCerrada,
     OrdenNoEditable,
@@ -35,6 +36,7 @@ from .excepciones import (
     VersionDesactualizada,
 )
 from .models import (
+    Auditoria,
     Bahia,
     Cliente,
     HistorialEstado,
@@ -466,15 +468,21 @@ def _bahia_activa(bahia_id):
     return bahia
 
 
-def actualizar_orden(orden_id, datos):
+def actualizar_orden(orden_id, datos, usuario=None):
     try:
         with transaction.atomic():
             orden = _bloquear_orden(orden_id)
             _comprobar_version(orden, datos['version'])
             if orden.estado in constantes.ESTADOS_CERRADOS:
                 raise OrdenCerrada()
+            anterior_mecanico = orden.mecanico
+            reasignado = False
             if 'mecanico_id' in datos:
                 orden.mecanico = _mecanico_activo(datos['mecanico_id'])
+                reasignado = (
+                    anterior_mecanico is not None
+                    and orden.mecanico_id != anterior_mecanico.pk
+                )
             if 'bahia_id' in datos:
                 orden.bahia = _bahia_activa(datos['bahia_id'])
                 if (
@@ -494,6 +502,19 @@ def actualizar_orden(orden_id, datos):
                 )
             orden.version += 1
             orden.save()
+            if reasignado:
+                nuevo_nombre = orden.mecanico.nombre if orden.mecanico else 'Sin asignar'
+                HistorialEstado.objects.create(
+                    orden=orden,
+                    estado_anterior=orden.estado,
+                    estado_nuevo=orden.estado,
+                    usuario=usuario,
+                    actor=constantes.ACTOR_PERSONAL,
+                    motivo=(
+                        f'Reasignación de mecánico: '
+                        f'{anterior_mecanico.nombre} a {nuevo_nombre}'
+                    ),
+                )
     except IntegrityError:
         raise BahiaOcupada()
     return orden
@@ -1497,3 +1518,146 @@ def obtener_alertas(ahora=None):
         'presupuestos_sin_respuesta': presupuestos_sin_respuesta,
         'listos_sin_recoger': listos_sin_recoger,
     }
+
+
+def registrar_merma(orden_id, item_id, motivo, usuario, cantidad=1):
+    motivo_limpio = motivo.strip()
+    with transaction.atomic():
+        orden = _bloquear_orden(orden_id)
+        if orden.estado != constantes.EN_REPARACION:
+            raise TransicionInvalida(
+                'Solo se puede registrar merma cuando la orden está En reparación.'
+            )
+        linea = (
+            OrdenRepuesto.objects.select_for_update()
+            .filter(pk=item_id, orden=orden)
+            .first()
+        )
+        if linea is None:
+            raise NoEncontrado('No existe ese repuesto en la orden.')
+        if (
+            linea.aporta_cliente
+            or linea.repuesto_id is None
+            or linea.decision != constantes.DECISION_APROBADO
+            or not linea.stock_descontado
+        ):
+            raise Conflicto(
+                'Solo se puede registrar merma de un repuesto aprobado y ya descontado.'
+            )
+        if cantidad > linea.cantidad:
+            raise DatosInvalidos(
+                f'La merma ({cantidad}) no puede superar la cantidad de la línea ({linea.cantidad}).'
+            )
+        repuesto = Repuesto.objects.select_for_update().get(pk=linea.repuesto_id)
+        MovimientoStock.objects.create(
+            repuesto=repuesto,
+            orden=orden,
+            tipo=constantes.MOVIMIENTO_MERMA,
+            cantidad=cantidad,
+            motivo=motivo_limpio,
+            usuario=usuario,
+        )
+        if repuesto.stock >= cantidad:
+            repuesto.stock -= cantidad
+            repuesto.save(update_fields=['stock'])
+            _subir_version(orden)
+        else:
+            if cantidad == linea.cantidad:
+                linea.stock_descontado = False
+                linea.save(update_fields=['stock_descontado'])
+            else:
+                restante = linea.cantidad - cantidad
+                descuento_restante = min(linea.descuento, linea.precio * restante)
+                descuento_faltante = linea.descuento - descuento_restante
+                linea.cantidad = restante
+                linea.descuento = descuento_restante
+                linea.save(update_fields=['cantidad', 'descuento'])
+                OrdenRepuesto.objects.create(
+                    orden=orden,
+                    repuesto=repuesto,
+                    descripcion=linea.descripcion,
+                    cantidad=cantidad,
+                    precio=linea.precio,
+                    descuento=descuento_faltante,
+                    aporta_cliente=False,
+                    decision=constantes.DECISION_APROBADO,
+                    stock_descontado=False,
+                )
+            _registrar_cambio_de_estado(
+                orden,
+                constantes.ESPERANDO_REPUESTO,
+                usuario,
+                constantes.ACTOR_PERSONAL,
+                f'Merma sin stock: {motivo_limpio}',
+            )
+    return orden
+
+
+def revertir_estado(orden_id, motivo, usuario, version=None):
+    motivo_limpio = motivo.strip()
+    try:
+        with transaction.atomic():
+            orden = _bloquear_orden(orden_id)
+            if version is not None:
+                _comprobar_version(orden, version)
+            destino = constantes.REVERSIONES.get(orden.estado)
+            if destino is None:
+                raise TransicionInvalida(
+                    'Solo se puede revertir una orden en estado Listo o Entregado.'
+                )
+            if destino == constantes.EN_REPARACION:
+                _comprobar_para_reparar(orden)
+            if orden.estado == constantes.ENTREGADO:
+                orden.fecha_entrega = None
+                orden.recoge_nombre = ''
+                orden.recoge_dni = ''
+                orden.enlace_expira_en = None
+                orden.save(
+                    update_fields=[
+                        'fecha_entrega',
+                        'recoge_nombre',
+                        'recoge_dni',
+                        'enlace_expira_en',
+                    ]
+                )
+            _registrar_cambio_de_estado(
+                orden,
+                destino,
+                usuario,
+                constantes.ACTOR_PERSONAL,
+                motivo_limpio,
+            )
+    except IntegrityError:
+        raise BahiaOcupada()
+    return orden
+
+
+def corregir_placa(vehiculo_id, placa, usuario):
+    nueva = normalizar_placa(placa)
+    try:
+        with transaction.atomic():
+            vehiculo = (
+                Vehiculo.objects.select_for_update()
+                .select_related('propietario')
+                .filter(pk=vehiculo_id)
+                .first()
+            )
+            if vehiculo is None:
+                raise NoEncontrado(f'No existe el vehículo {vehiculo_id}.')
+            if vehiculo.placa == nueva:
+                raise DatosInvalidos('La nueva placa debe ser distinta a la actual.')
+            if Vehiculo.objects.filter(placa=nueva).exclude(pk=vehiculo.pk).exists():
+                raise PlacaDuplicada(
+                    f'Ya existe otro vehículo registrado con la placa {nueva}.'
+                )
+            anterior = vehiculo.placa
+            vehiculo.placa = nueva
+            vehiculo.save(update_fields=['placa'])
+            Auditoria.objects.create(
+                usuario=usuario,
+                accion=constantes.ACCION_CORREGIR_PLACA,
+                detalle=f'Vehículo {vehiculo.pk}: {anterior} -> {nueva}',
+            )
+    except IntegrityError:
+        raise PlacaDuplicada()
+    return vehiculo

@@ -10,6 +10,11 @@ urlpatterns = [
         views.VehiculoHistorialView.as_view(),
         name='vehiculo-historial',
     ),
+    path(
+        'vehiculos/<int:vehiculo_id>/corregir-placa/',
+        views.CorregirPlacaView.as_view(),
+        name='vehiculo-corregir-placa',
+    ),
     path('ordenes/', views.OrdenesView.as_view(), name='ordenes'),
     path(
         'ordenes/<int:orden_id>/',
@@ -70,6 +75,16 @@ urlpatterns = [
         'ordenes/<int:orden_id>/repuestos/<int:item_id>/devolver/',
         views.DevolverRepuestoView.as_view(),
         name='orden-repuesto-devolver',
+    ),
+    path(
+        'ordenes/<int:orden_id>/repuestos/<int:item_id>/merma/',
+        views.MermaRepuestoView.as_view(),
+        name='orden-repuesto-merma',
+    ),
+    path(
+        'ordenes/<int:orden_id>/revertir/',
+        views.RevertirOrdenView.as_view(),
+        name='orden-revertir',
     ),
     path(
         'publico/seguimiento/<str:token>/',
