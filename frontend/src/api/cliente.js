@@ -7,10 +7,11 @@ const cliente = axios.create({
   baseURL: import.meta.env.VITE_API_URL,
 })
 
+const esSinSesion = (url = '') => url.startsWith('/publico/') || url.startsWith('/auth/')
+
 cliente.interceptors.request.use((config) => {
   const token = localStorage.getItem(CLAVE_TOKEN)
-  const esPublica = config.url.startsWith('/publico/') || config.url.startsWith('/auth/')
-  if (token && !esPublica) {
+  if (token && !esSinSesion(config.url)) {
     config.headers.Authorization = `Token ${token}`
   }
   return config
@@ -19,8 +20,7 @@ cliente.interceptors.request.use((config) => {
 cliente.interceptors.response.use(
   (respuesta) => respuesta,
   (error) => {
-    const url = error.config?.url ?? ''
-    if (error.response?.status === 401 && !url.startsWith('/auth/')) {
+    if (error.response?.status === 401 && !esSinSesion(error.config?.url)) {
       localStorage.removeItem(CLAVE_TOKEN)
       localStorage.removeItem(CLAVE_USUARIO)
       window.location.assign('/login')
