@@ -89,3 +89,97 @@ class ServicioCatalogo(models.Model):
 
     def __str__(self):
         return self.nombre
+
+
+def generar_token_publico():
+    return secrets.token_urlsafe(32)
+
+
+class Orden(models.Model):
+    vehiculo = models.ForeignKey(
+        Vehiculo, on_delete=models.PROTECT, related_name='ordenes'
+    )
+    cliente = models.ForeignKey(
+        Cliente, on_delete=models.PROTECT, related_name='ordenes'
+    )
+    mecanico = models.ForeignKey(
+        Mecanico,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='ordenes',
+    )
+    bahia = models.ForeignKey(
+        Bahia,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='ordenes',
+    )
+    estado = models.CharField(
+        max_length=30,
+        choices=constantes.ESTADOS,
+        default=constantes.RECIBIDO,
+        db_index=True,
+    )
+    version = models.PositiveIntegerField(default=1)
+    checklist = models.JSONField(default=dict, blank=True)
+    kilometraje = models.PositiveIntegerField()
+    combustible = models.CharField(
+        max_length=20,
+        choices=constantes.COMBUSTIBLES,
+        default=constantes.COMBUSTIBLE_VACIO,
+    )
+    danios_visibles = models.TextField(blank=True)
+    objetos_dejados = models.TextField(blank=True)
+    motivo_kilometraje = models.TextField(blank=True)
+    diagnostico = models.TextField(blank=True)
+    notas_internas = models.TextField(blank=True)
+    notas_cliente = models.TextField(blank=True)
+    fecha_prometida = models.DateTimeField(null=True, blank=True)
+    proximo_mantenimiento_fecha = models.DateField(null=True, blank=True)
+    proximo_mantenimiento_km = models.PositiveIntegerField(null=True, blank=True)
+    presupuesto_enviado_en = models.DateTimeField(null=True, blank=True)
+    presupuesto_vence_en = models.DateTimeField(null=True, blank=True)
+    costo_revision = models.DecimalField(
+        max_digits=10, decimal_places=2, default=Decimal('0.00')
+    )
+    revision_informada = models.BooleanField(default=False)
+    token_publico = models.CharField(
+        max_length=64,
+        unique=True,
+        default=generar_token_publico,
+        editable=False,
+    )
+    enlace_expira_en = models.DateTimeField(null=True, blank=True)
+    intentos_fallidos = models.PositiveSmallIntegerField(default=0)
+    bloqueado_hasta = models.DateTimeField(null=True, blank=True)
+    recoge_nombre = models.CharField(max_length=120, blank=True)
+    recoge_dni = models.CharField(max_length=8, blank=True)
+    fecha_ingreso = models.DateTimeField(default=timezone.now)
+    fecha_entrega = models.DateTimeField(null=True, blank=True)
+    clave_idempotencia = models.CharField(
+        max_length=64, unique=True, null=True, blank=True
+    )
+
+    class Meta:
+        ordering = ['-id']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['vehiculo'],
+                condition=~Q(estado__in=constantes.ESTADOS_CERRADOS),
+                name='una_orden_abierta_por_vehiculo',
+            ),
+            models.UniqueConstraint(
+                fields=['bahia'],
+                condition=Q(estado__in=constantes.ESTADOS_EN_BAHIA),
+                name='una_orden_en_bahia_a_la_vez',
+            ),
+            models.CheckConstraint(
+                condition=Q(costo_revision__gte=0),
+                name='orden_costo_revision_no_negativo',
+            ),
+        ]
+
+    def __str__(self):
+        return f'Orden {self.pk}'
