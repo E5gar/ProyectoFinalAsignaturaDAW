@@ -41,6 +41,21 @@ urlpatterns = [
         views.EnviarPresupuestoView.as_view(),
         name='orden-presupuesto-enviar',
     ),
+    path(
+        'ordenes/<int:orden_id>/reservar/',
+        views.ReservarOrdenView.as_view(),
+        name='orden-reservar',
+    ),
+    path(
+        'publico/seguimiento/<str:token>/',
+        views.SeguimientoView.as_view(),
+        name='seguimiento',
+    ),
+    path(
+        'publico/seguimiento/<str:token>/decision/',
+        views.SeguimientoDecisionView.as_view(),
+        name='seguimiento-decision',
+    ),
     path('repuestos/', views.CatalogoRepuestosView.as_view(), name='repuestos'),
     path('mecanicos/', views.CatalogoMecanicosView.as_view(), name='mecanicos'),
     path('bahias/', views.CatalogoBahiasView.as_view(), name='bahias'),
