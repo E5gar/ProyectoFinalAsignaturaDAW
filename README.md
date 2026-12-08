@@ -10,11 +10,13 @@ Taller de referencia: Mecánica Automotriz Todo Racing, El Tambo, Huancayo.
 - Presupuesto con repuestos y mano de obra, con IGV desglosado.
 - Aprobación del cliente desde un enlace público, con código de 4 dígitos y bloqueo tras 5 intentos fallidos.
 - Reserva de stock de todo o nada, sin descontar dos veces.
-- Estados de la orden desde Recibido hasta Entregado, con historial y semáforo de atraso.
+- Devolución de repuestos sobrantes al stock y registro de mermas con reposición sin doble cobro.
+- Estados de la orden desde Recibido hasta Entregado, con línea de tiempo, semáforo de atraso y reasignación de mecánico registrada.
 - Asignación de mecánico y bahía, con una sola orden en reparación por bahía.
-- Anulación con devolución de stock.
-- Historial de visitas por placa.
-- Indicadores por bahía: tiempo total, detenido y efectivo.
+- Anulación con devolución de stock y reversión de estados cerrados o listos para administrador.
+- Historial de visitas por placa y corrección de placas con auditoría.
+- Indicadores por bahía (tiempo total, detenido y efectivo) y alertas de stock bajo, presupuestos sin respuesta y autos listos sin recoger.
+- Administración de catálogos de repuestos, mecánicos, bahías y servicios, con ingreso de stock.
 - Roles de usuario: administrador, recepción y mecánico.
 
 ## Tecnologías
@@ -62,8 +64,10 @@ python -c "from django.core.management.utils import get_random_secret_key as g; 
 | `SECRET_KEY` | La clave que imprimió el comando anterior, entre comillas simples |
 | `DEBUG` | `True` en desarrollo |
 | `DB_NAME` | `taller` |
-| `DB_USER` y `DB_PASSWORD` | El usuario y la contraseña de tu PostgreSQL |
-| `DB_HOST` y `DB_PORT` | `localhost` y `5432` |
+| `DB_USER` | El usuario de tu PostgreSQL |
+| `DB_PASSWORD` | La contraseña de tu PostgreSQL |
+| `DB_HOST` | `localhost` |
+| `DB_PORT` | `5432` |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:5173` |
 
 El archivo `.env` nunca se sube al repositorio.
@@ -121,7 +125,6 @@ npm run dev
 
 La variable `VITE_API_URL` del archivo `.env` apunta a la API, por ejemplo `http://localhost:8000/api`. Las pantallas quedan en `http://localhost:5173`.
 
-
 ## Roles
 
 | Acción | Administrador | Recepción | Mecánico |
@@ -131,10 +134,12 @@ La variable `VITE_API_URL` del archivo `.env` apunta a la API, por ejemplo `http
 | Asignar mecánico y bahía, fecha prometida y datos de revisión | Sí | Sí | No |
 | Enviar presupuesto y reintentar la reserva de stock | Sí | Sí | No |
 | Diagnóstico, notas, repuestos y mano de obra | Sí | No | Solo en sus órdenes |
-| Cambiar el estado del taller | Sí | No | Solo en sus órdenes |
+| Cambiar el estado del taller, devolver sobrante y registrar merma | Sí | No | Solo en sus órdenes |
 | Buscar vehículos y ver su historial | Sí | Sí | No |
-| Indicadores | Sí | No | No |
+| Alertas del taller | Sí | Sí | No |
+| Indicadores, revertir estado y corregir placa | Sí | No | No |
 | Leer catálogos | Sí | Sí | Sí |
+| Crear, editar y desactivar catálogos e ingresar stock | Sí | No | No |
 
 ## API
 
@@ -155,21 +160,29 @@ Todos los errores tienen la misma forma:
 | `POST /auth/login/` | Inicio de sesión: devuelve token, rol, usuario y nombre |
 | `GET /vehiculos/{placa}/` | Datos del vehículo, propietario, último kilometraje y orden abierta |
 | `GET /vehiculos/{placa}/historial/` | Visitas anteriores del vehículo |
+| `PATCH /vehiculos/{id}/corregir-placa/` | Corregir placa con registro en auditoría (solo administrador) |
 | `GET /ordenes/?estado=&buscar=` | Lista, con filtro por estado y búsqueda por placa, cliente o número |
 | `POST /ordenes/` | Crear orden. Responde 201 si es nueva y 200 si se repite la clave de idempotencia |
 | `GET /ordenes/{id}/` | Detalle con ítems, totales, semáforo e historial |
 | `PATCH /ordenes/{id}/` | Editar los campos permitidos según el rol |
 | `POST /ordenes/{id}/estado/` | Cambio de estado del taller |
+| `GET /ordenes/{id}/historial/` | Línea de tiempo de cambios de la orden |
 | `POST /ordenes/{id}/repuestos/` | Agregar repuesto |
 | `POST /ordenes/{id}/mano-obra/` | Agregar trabajo |
 | `DELETE /ordenes/{id}/repuestos/{item}/` | Quitar repuesto |
 | `DELETE /ordenes/{id}/mano-obra/{item}/` | Quitar trabajo |
+| `POST /ordenes/{id}/repuestos/{item}/devolver/` | Devolver repuesto sobrante al stock y dejar de cobrarlo |
+| `POST /ordenes/{id}/repuestos/{item}/merma/` | Registrar repuesto defectuoso y reponer desde stock |
 | `POST /ordenes/{id}/presupuesto/enviar/` | Enviar o reenviar el presupuesto |
 | `POST /ordenes/{id}/reservar/` | Reintentar la reserva de stock |
 | `POST /ordenes/{id}/entregar/` | Entregar con nombre y DNI de quien recoge |
 | `POST /ordenes/{id}/anular/` | Anular con motivo |
-| `GET /repuestos/`, `/mecanicos/`, `/bahias/`, `/servicios/` | Catálogos |
+| `POST /ordenes/{id}/revertir/` | Revertir de Listo a En reparación o de Entregado a Listo (solo administrador) |
+| `GET /repuestos/`, `/mecanicos/`, `/bahias/`, `/servicios/` | Listar catálogos (con `?incluir_inactivos=1` para administrador) |
+| `POST` y `{id}/` (`GET`, `PATCH`, `DELETE`) en catálogos | Crear, consultar, editar y desactivar registros (solo administrador) |
+| `POST /repuestos/{id}/ingreso/` | Registrar ingreso de stock (solo administrador) |
 | `GET /indicadores/?desde=&hasta=` | Indicadores por bahía |
+| `GET /alertas/` | Repuestos con stock bajo, presupuestos sin respuesta y autos listos sin recoger |
 | `GET /publico/seguimiento/{token}/` | Vista del cliente, sin sesión |
 | `POST /publico/seguimiento/{token}/decision/` | Aprobar o rechazar, sin sesión |
 
@@ -196,4 +209,4 @@ frontend/
 
 ## Parámetros
 
-Los valores del negocio viven en `backend/taller/constantes.py`: IGV, vigencia del presupuesto y del enlace, intentos y minutos de bloqueo, y el límite de peticiones del enlace público.
+Los valores del negocio viven en `backend/taller/constantes.py`: IGV, vigencia del presupuesto y del enlace, intentos y minutos de bloqueo, umbrales de alertas y el límite de peticiones del enlace público.
