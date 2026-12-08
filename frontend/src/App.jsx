@@ -6,12 +6,14 @@ import DetalleOrden from '@/pages/DetalleOrden'
 import Login from '@/pages/Login'
 import NuevaOrden from '@/pages/NuevaOrden'
 import Ordenes from '@/pages/Ordenes'
+import Seguimiento from '@/pages/Seguimiento'
 
 export default function App() {
   return (
     <BrowserRouter>
       <Routes>
         <Route path="/login" element={<Login />} />
+        <Route path="/seguimiento/:token" element={<Seguimiento />} />
         <Route element={<RutaProtegida />}>
           <Route element={<Marco />}>
             <Route path="/ordenes" element={<Ordenes />} />
