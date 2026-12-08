@@ -2,6 +2,7 @@ import { Plus, RotateCw } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { listarOrdenes } from '@/api/ordenes'
+import CintaEstados from '@/components/animacion/CintaEstados'
 import ListaOrdenes from '@/components/ordenes/ListaOrdenes'
 import TableroOrdenes from '@/components/ordenes/TableroOrdenes'
 import { Button } from '@/components/ui/button'
@@ -97,6 +98,8 @@ export default function Ordenes() {
           </Link>
         </Button>
       )}
+
+      <CintaEstados />
 
       <div className="my-8 flex flex-wrap items-end gap-4">
         <div className="grid w-full gap-2 sm:w-72">

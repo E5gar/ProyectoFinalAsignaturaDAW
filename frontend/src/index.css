@@ -38,3 +38,9 @@
     @apply bg-background text-foreground font-sans;
   }
 }
+
+@keyframes cinta {
+  to {
+    transform: translateX(-50%);
+  }
+}
