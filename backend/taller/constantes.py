@@ -1,4 +1,4 @@
-﻿from decimal import Decimal
+from decimal import Decimal
 
 IGV_PORCENTAJE = Decimal('18')
 PRECIOS_INCLUYEN_IGV = True
