@@ -14,6 +14,7 @@ import { mensajeDeError } from '@/utils/errores'
 import Logo from '@/components/Logo'
 import { formatearFecha } from '@/utils/formato'
 import { avisoDe } from '@/utils/seguimiento'
+import { DIRECCION, ENLACE_TELEFONO, TELEFONO } from '@/utils/taller'
 
 const ETIQUETA = 'font-mono text-xs uppercase tracking-[0.12em] text-muted-foreground'
 
@@ -132,8 +133,10 @@ export default function Seguimiento() {
 
       <footer className="border-t-[0.8px]">
         <div className="mx-auto flex max-w-[1224px] flex-wrap justify-between gap-2 px-6 py-4 lg:px-16">
-          <span className={ETIQUETA}>El Tambo, Huancayo</span>
-          <span className={ETIQUETA}>Seguimiento de órdenes</span>
+          <span className={ETIQUETA}>{DIRECCION}</span>
+          <a href={ENLACE_TELEFONO} className={`${ETIQUETA} underline`}>
+            Tel. {TELEFONO}
+          </a>
         </div>
       </footer>
     </div>
