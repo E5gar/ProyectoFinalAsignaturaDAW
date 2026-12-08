@@ -1,5 +1,6 @@
-import { RotateCw } from 'lucide-react'
+import { Plus, RotateCw } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { listarOrdenes } from '@/api/ordenes'
 import ListaOrdenes from '@/components/ordenes/ListaOrdenes'
 import TableroOrdenes from '@/components/ordenes/TableroOrdenes'
@@ -87,6 +88,12 @@ export default function Ordenes() {
       <h1 className="mt-2 text-[clamp(2.5rem,6vw,4.5rem)] font-semibold leading-[1.02] tracking-[-0.02em]">
         El taller hoy
       </h1>
+      <Button asChild className="mt-4">
+        <Link to="/ordenes/nueva">
+          <Plus />
+          Nueva orden
+        </Link>
+      </Button>
 
       <div className="my-8 flex flex-wrap items-end gap-4">
         <div className="grid w-full gap-2 sm:w-72">
