@@ -120,3 +120,80 @@ npm run dev
 ```
 
 La variable `VITE_API_URL` del archivo `.env` apunta a la API, por ejemplo `http://localhost:8000/api`. Las pantallas quedan en `http://localhost:5173`.
+
+
+## Roles
+
+| Acción | Administrador | Recepción | Mecánico |
+|---|---|---|---|
+| Ver órdenes | Todas | Todas | Solo las suyas |
+| Crear orden, entregar, anular | Sí | Sí | No |
+| Asignar mecánico y bahía, fecha prometida y datos de revisión | Sí | Sí | No |
+| Enviar presupuesto y reintentar la reserva de stock | Sí | Sí | No |
+| Diagnóstico, notas, repuestos y mano de obra | Sí | No | Solo en sus órdenes |
+| Cambiar el estado del taller | Sí | No | Solo en sus órdenes |
+| Buscar vehículos y ver su historial | Sí | Sí | No |
+| Indicadores | Sí | No | No |
+| Leer catálogos | Sí | Sí | Sí |
+
+## API
+
+Base: `/api`. Las rutas del personal llevan la cabecera `Authorization: Token <token>`, con el token que devuelve el inicio de sesión. Las rutas públicas no llevan sesión.
+
+Todos los errores tienen la misma forma:
+
+```json
+{
+  "codigo": "ORDEN_ABIERTA",
+  "mensaje": "Texto en español listo para mostrar.",
+  "detalle": {}
+}
+```
+
+| Ruta | Uso |
+|---|---|
+| `POST /auth/login/` | Inicio de sesión: devuelve token, rol, usuario y nombre |
+| `GET /vehiculos/{placa}/` | Datos del vehículo, propietario, último kilometraje y orden abierta |
+| `GET /vehiculos/{placa}/historial/` | Visitas anteriores del vehículo |
+| `GET /ordenes/?estado=&buscar=` | Lista, con filtro por estado y búsqueda por placa, cliente o número |
+| `POST /ordenes/` | Crear orden. Responde 201 si es nueva y 200 si se repite la clave de idempotencia |
+| `GET /ordenes/{id}/` | Detalle con ítems, totales, semáforo e historial |
+| `PATCH /ordenes/{id}/` | Editar los campos permitidos según el rol |
+| `POST /ordenes/{id}/estado/` | Cambio de estado del taller |
+| `POST /ordenes/{id}/repuestos/` | Agregar repuesto |
+| `POST /ordenes/{id}/mano-obra/` | Agregar trabajo |
+| `DELETE /ordenes/{id}/repuestos/{item}/` | Quitar repuesto |
+| `DELETE /ordenes/{id}/mano-obra/{item}/` | Quitar trabajo |
+| `POST /ordenes/{id}/presupuesto/enviar/` | Enviar o reenviar el presupuesto |
+| `POST /ordenes/{id}/reservar/` | Reintentar la reserva de stock |
+| `POST /ordenes/{id}/entregar/` | Entregar con nombre y DNI de quien recoge |
+| `POST /ordenes/{id}/anular/` | Anular con motivo |
+| `GET /repuestos/`, `/mecanicos/`, `/bahias/`, `/servicios/` | Catálogos |
+| `GET /indicadores/?desde=&hasta=` | Indicadores por bahía |
+| `GET /publico/seguimiento/{token}/` | Vista del cliente, sin sesión |
+| `POST /publico/seguimiento/{token}/decision/` | Aprobar o rechazar, sin sesión |
+
+## Estructura
+
+```
+backend/
+  config/               ajustes y rutas generales
+  taller/
+    models.py           tablas
+    constantes.py       estados, transiciones y parámetros
+    excepciones.py      errores con código estable
+    services.py         reglas de negocio
+    serializers.py      qué entra y qué sale por la API
+    permissions.py      permisos por rol
+    views.py, urls.py
+    management/commands/cargar_demo.py
+    tests/
+frontend/
+  public/img/           fotos del proyecto
+  public/fonts/         tipografías
+  src/                  pantallas, componentes y cliente de la API
+```
+
+## Parámetros
+
+Los valores del negocio viven en `backend/taller/constantes.py`: IGV, vigencia del presupuesto y del enlace, intentos y minutos de bloqueo, y el límite de peticiones del enlace público.
