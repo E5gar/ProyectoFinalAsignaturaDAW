@@ -11,4 +11,38 @@ urlpatterns = [
         views.OrdenDetalleView.as_view(),
         name='orden-detalle',
     ),
+    path(
+        'ordenes/<int:orden_id>/estado/',
+        views.OrdenEstadoView.as_view(),
+        name='orden-estado',
+    ),
+    path(
+        'ordenes/<int:orden_id>/repuestos/',
+        views.OrdenRepuestosView.as_view(),
+        name='orden-repuestos',
+    ),
+    path(
+        'ordenes/<int:orden_id>/repuestos/<int:item_id>/',
+        views.OrdenRepuestoItemView.as_view(),
+        name='orden-repuesto-item',
+    ),
+    path(
+        'ordenes/<int:orden_id>/mano-obra/',
+        views.OrdenManoObraView.as_view(),
+        name='orden-mano-obra',
+    ),
+    path(
+        'ordenes/<int:orden_id>/mano-obra/<int:item_id>/',
+        views.OrdenManoObraItemView.as_view(),
+        name='orden-mano-obra-item',
+    ),
+    path(
+        'ordenes/<int:orden_id>/presupuesto/enviar/',
+        views.EnviarPresupuestoView.as_view(),
+        name='orden-presupuesto-enviar',
+    ),
+    path('repuestos/', views.CatalogoRepuestosView.as_view(), name='repuestos'),
+    path('mecanicos/', views.CatalogoMecanicosView.as_view(), name='mecanicos'),
+    path('bahias/', views.CatalogoBahiasView.as_view(), name='bahias'),
+    path('servicios/', views.CatalogoServiciosView.as_view(), name='servicios'),
 ]
