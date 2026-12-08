@@ -62,6 +62,14 @@ def respuesta_detalle(orden_id, codigo=status.HTTP_200_OK):
     return Response(OrdenDetalleSerializer(orden).data, status=codigo)
 
 
+class SaludView(APIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        return Response({'estado': 'ok'})
+
+
 class LoginView(APIView):
     authentication_classes = []
     permission_classes = [AllowAny]
