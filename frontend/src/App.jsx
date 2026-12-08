@@ -18,9 +18,13 @@ export default function App() {
         <Route element={<RutaProtegida />}>
           <Route element={<Marco />}>
             <Route path="/ordenes" element={<Ordenes />} />
-            <Route path="/ordenes/nueva" element={<NuevaOrden />} />
+            <Route element={<RutaProtegida permiso="recepcion" />}>
+              <Route path="/ordenes/nueva" element={<NuevaOrden />} />
+            </Route>
             <Route path="/ordenes/:id" element={<DetalleOrden />} />
-            <Route path="/indicadores" element={<Indicadores />} />
+            <Route element={<RutaProtegida permiso="indicadores" />}>
+              <Route path="/indicadores" element={<Indicadores />} />
+            </Route>
           </Route>
         </Route>
         <Route path="*" element={<Navigate to="/ordenes" replace />} />

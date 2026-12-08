@@ -4,16 +4,17 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import BotonTema from '@/components/BotonTema'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
+import { puede } from '@/utils/permisos'
 import { cerrarSesion, obtenerUsuario } from '@/utils/sesion'
 
 const ETIQUETA = 'font-mono text-xs uppercase tracking-[0.12em] text-muted-foreground'
 const SECCIONES = [
   { ruta: '/ordenes', nombre: 'Órdenes' },
-  { ruta: '/indicadores', nombre: 'Indicadores' },
+  { ruta: '/indicadores', nombre: 'Indicadores', permiso: 'indicadores' },
 ]
 
 function Enlaces({ alElegir }) {
-  return SECCIONES.map(({ ruta, nombre }) => (
+  return SECCIONES.filter(({ permiso }) => !permiso || puede(permiso)).map(({ ruta, nombre }) => (
     <NavLink key={ruta} to={ruta} onClick={alElegir} className={`${ETIQUETA} py-2 aria-[current=page]:text-foreground`}>
       {nombre}
     </NavLink>
