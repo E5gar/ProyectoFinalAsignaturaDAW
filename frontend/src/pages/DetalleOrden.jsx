@@ -117,6 +117,11 @@ function Detalle({ id }) {
             Ver historial del vehículo
           </Link>
         )}
+        {puede('recepcion') && (
+          <Link to={`/ordenes/${orden.id}/constancia`} className="text-sm underline">
+            Ver constancia
+          </Link>
+        )}
       </div>
       <Acciones orden={orden} ocupado={ocupado} ejecutar={ejecutar} />
 

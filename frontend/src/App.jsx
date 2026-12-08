@@ -2,6 +2,9 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import Marco from '@/components/Marco'
 import RutaProtegida from '@/components/RutaProtegida'
 import { Toaster } from '@/components/ui/sonner'
+import Alertas from '@/pages/Alertas'
+import Catalogos from '@/pages/Catalogos'
+import Constancia from '@/pages/Constancia'
 import DetalleOrden from '@/pages/DetalleOrden'
 import Historial from '@/pages/Historial'
 import Indicadores from '@/pages/Indicadores'
@@ -22,10 +25,15 @@ export default function App() {
             <Route element={<RutaProtegida permiso="recepcion" />}>
               <Route path="/ordenes/nueva" element={<NuevaOrden />} />
               <Route path="/vehiculos/:placa" element={<Historial />} />
+              <Route path="/ordenes/:id/constancia" element={<Constancia />} />
+              <Route path="/alertas" element={<Alertas />} />
             </Route>
             <Route path="/ordenes/:id" element={<DetalleOrden />} />
             <Route element={<RutaProtegida permiso="indicadores" />}>
               <Route path="/indicadores" element={<Indicadores />} />
+            </Route>
+            <Route element={<RutaProtegida permiso="administrar" />}>
+              <Route path="/catalogos" element={<Catalogos />} />
             </Route>
           </Route>
         </Route>

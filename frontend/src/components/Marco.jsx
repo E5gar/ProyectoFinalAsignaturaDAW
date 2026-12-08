@@ -11,7 +11,9 @@ import { cerrarSesion, obtenerUsuario } from '@/utils/sesion'
 const ETIQUETA = 'font-mono text-xs uppercase tracking-[0.12em] text-muted-foreground'
 const SECCIONES = [
   { ruta: '/ordenes', nombre: 'Órdenes' },
+  { ruta: '/alertas', nombre: 'Alertas', permiso: 'recepcion' },
   { ruta: '/indicadores', nombre: 'Indicadores', permiso: 'indicadores' },
+  { ruta: '/catalogos', nombre: 'Catálogos', permiso: 'administrar' },
 ]
 
 function Enlaces({ alElegir }) {
@@ -33,12 +35,12 @@ export default function Marco() {
 
   return (
     <div className="flex min-h-svh flex-col">
-      <header className="sticky top-0 z-10 border-b-[0.8px] bg-background">
+      <header className="sticky top-0 z-10 border-b-[0.8px] bg-background print:hidden">
         <div className="mx-auto flex h-14 max-w-[1224px] items-center justify-between gap-4 px-6 lg:px-16">
           <div className="flex items-center gap-2">
             <Sheet open={abierto} onOpenChange={setAbierto}>
               <SheetTrigger asChild>
-                <Button variant="outline" size="icon" className="sm:hidden" aria-label="Abrir menú">
+                <Button variant="outline" size="icon" className="md:hidden" aria-label="Abrir menú">
                   <Menu />
                 </Button>
               </SheetTrigger>
@@ -53,11 +55,11 @@ export default function Marco() {
             </Sheet>
             <Logo className="h-4" />
           </div>
-          <nav className="hidden gap-8 sm:flex">
+          <nav className="hidden gap-8 md:flex">
             <Enlaces />
           </nav>
           <div className="flex items-center gap-2">
-            <span className="hidden text-sm text-muted-foreground sm:inline">{obtenerUsuario()?.nombre}</span>
+            <span className="hidden text-sm text-muted-foreground lg:inline">{obtenerUsuario()?.nombre}</span>
             <BotonTema />
             <Button variant="outline" size="icon" className="rounded-full" onClick={salir} aria-label="Cerrar sesión">
               <LogOut />
@@ -70,7 +72,7 @@ export default function Marco() {
         <Outlet />
       </main>
 
-      <footer className="border-t-[0.8px]">
+      <footer className="border-t-[0.8px] print:hidden">
         <div className="mx-auto flex max-w-[1224px] flex-wrap justify-between gap-2 px-6 py-4 lg:px-16">
           <span className={ETIQUETA}>El Tambo, Huancayo</span>
           <span className={ETIQUETA}>Órdenes de servicio</span>
