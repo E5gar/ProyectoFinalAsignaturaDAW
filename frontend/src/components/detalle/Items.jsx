@@ -5,6 +5,7 @@ import Campo from '@/components/Campo'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { puede } from '@/utils/permisos'
 
 const CLIENTE_TRAE = 'cliente'
 
@@ -13,7 +14,7 @@ export default function Items({ orden, repuestos, servicios, ocupado, ejecutar }
   const [cantidad, setCantidad] = useState('1')
   const [descripcion, setDescripcion] = useState('')
   const [servicio, setServicio] = useState('')
-  const editable = orden.estado === 'DIAGNOSTICO'
+  const editable = orden.estado === 'DIAGNOSTICO' && puede('taller')
   const lineas = [
     ...orden.repuestos.map((linea) => ({ ...linea, grupo: 'repuestos' })),
     ...orden.mano_obra.map((linea) => ({ ...linea, grupo: 'mano-obra' })),
@@ -126,7 +127,9 @@ export default function Items({ orden, repuestos, servicios, ocupado, ejecutar }
           </form>
         </>
       ) : (
-        <p className="text-sm text-muted-foreground">Los ítems solo se editan en Diagnóstico.</p>
+        <p className="text-sm text-muted-foreground">
+          {puede('taller') ? 'Los ítems solo se editan en Diagnóstico.' : 'Los ítems los registra el mecánico.'}
+        </p>
       )}
 
       <dl className="ml-auto grid w-full max-w-xs grid-cols-2 gap-1 font-mono text-sm">

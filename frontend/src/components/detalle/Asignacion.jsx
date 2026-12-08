@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { aEntradaDeFecha } from '@/utils/formato'
+import { puede } from '@/utils/permisos'
 
 const NINGUNO = 'ninguno'
 
@@ -42,28 +43,35 @@ export default function Asignacion({ orden, mecanicos, bahias, cerrada, ocupado,
   }))
 
   const cambiar = (nombre, valor) => setValores((actual) => ({ ...actual, [nombre]: valor }))
-  const enlazar = (nombre) => ({
+  const asigna = !cerrada && puede('recepcion')
+  const diagnostica = !cerrada && puede('taller')
+  const enlazar = (nombre, editable) => ({
     id: nombre,
-    disabled: cerrada,
+    disabled: !editable,
     value: valores[nombre],
     onChange: (evento) => cambiar(nombre, evento.target.value),
   })
 
+  function datosDeAsignacion() {
+    const { mecanico, bahia, fecha_prometida, costo_revision, revision_informada } = valores
+    return {
+      mecanico_id: mecanico === NINGUNO ? null : Number(mecanico),
+      bahia_id: bahia === NINGUNO ? null : Number(bahia),
+      fecha_prometida: fecha_prometida ? `${fecha_prometida}:00-05:00` : null,
+      revision_informada,
+      ...(costo_revision === '' ? {} : { costo_revision }),
+    }
+  }
+
   function guardar(evento) {
     evento.preventDefault()
-    const { mecanico, bahia, fecha_prometida, costo_revision, ...textos } = valores
-    ejecutar(
-      () =>
-        actualizarOrden(orden.id, {
-          ...textos,
-          version: orden.version,
-          mecanico_id: mecanico === NINGUNO ? null : Number(mecanico),
-          bahia_id: bahia === NINGUNO ? null : Number(bahia),
-          fecha_prometida: fecha_prometida ? `${fecha_prometida}:00-05:00` : null,
-          ...(costo_revision === '' ? {} : { costo_revision }),
-        }),
-      'Cambios guardados',
-    )
+    const { diagnostico, notas_cliente, notas_internas } = valores
+    const datos = {
+      version: orden.version,
+      ...(asigna ? datosDeAsignacion() : {}),
+      ...(diagnostica ? { diagnostico, notas_cliente, notas_internas } : {}),
+    }
+    ejecutar(() => actualizarOrden(orden.id, datos), 'Cambios guardados')
   }
 
   return (
@@ -73,7 +81,7 @@ export default function Asignacion({ orden, mecanicos, bahias, cerrada, ocupado,
         etiqueta="Mecánico"
         valor={valores.mecanico}
         lista={mecanicos}
-        disabled={cerrada}
+        disabled={!asigna}
         onCambio={(valor) => cambiar('mecanico', valor)}
       />
       <Opciones
@@ -81,33 +89,33 @@ export default function Asignacion({ orden, mecanicos, bahias, cerrada, ocupado,
         etiqueta="Bahía"
         valor={valores.bahia}
         lista={bahias}
-        disabled={cerrada}
+        disabled={!asigna}
         onCambio={(valor) => cambiar('bahia', valor)}
       />
       <Campo id="fecha_prometida" etiqueta="Entrega prometida">
-        <Input {...enlazar('fecha_prometida')} type="datetime-local" />
+        <Input {...enlazar('fecha_prometida', asigna)} type="datetime-local" />
       </Campo>
       <Campo id="costo_revision" etiqueta="Costo de revisión (S/)">
-        <Input {...enlazar('costo_revision')} type="number" min="0" step="0.01" />
+        <Input {...enlazar('costo_revision', asigna)} type="number" min="0" step="0.01" />
       </Campo>
       <Label className="flex min-h-11 items-center gap-2 sm:col-span-2">
         <Checkbox
-          disabled={cerrada}
+          disabled={!asigna}
           checked={valores.revision_informada}
           onCheckedChange={(marcado) => cambiar('revision_informada', marcado === true)}
         />
         Se informó el costo de revisión al recibir el vehículo
       </Label>
       <Campo id="diagnostico" etiqueta="Diagnóstico">
-        <Textarea {...enlazar('diagnostico')} />
+        <Textarea {...enlazar('diagnostico', diagnostica)} />
       </Campo>
       <Campo id="notas_cliente" etiqueta="Notas para el cliente">
-        <Textarea {...enlazar('notas_cliente')} />
+        <Textarea {...enlazar('notas_cliente', diagnostica)} />
       </Campo>
       <Campo id="notas_internas" etiqueta="Notas internas">
-        <Textarea {...enlazar('notas_internas')} />
+        <Textarea {...enlazar('notas_internas', diagnostica)} />
       </Campo>
-      {!cerrada && (
+      {(asigna || diagnostica) && (
         <Button type="submit" variant="outline" disabled={ocupado} className="self-end justify-self-start">
           Guardar cambios
         </Button>

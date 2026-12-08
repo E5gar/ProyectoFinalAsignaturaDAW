@@ -12,7 +12,8 @@ function simularIngreso({ usuario, clave }) {
       },
     })
   }
-  return Promise.resolve({ token: 'simulado', rol: 'ADMIN', usuario, nombre: usuario })
+  const rol = ['RECEPCION', 'MECANICO'].find((nombre) => usuario.toUpperCase().startsWith(nombre)) ?? 'ADMIN'
+  return Promise.resolve({ token: 'simulado', rol, usuario, nombre: usuario })
 }
 
 export async function iniciarSesion(credenciales) {

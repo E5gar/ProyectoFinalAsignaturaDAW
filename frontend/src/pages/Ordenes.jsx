@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton'
 import { mensajeDeError } from '@/utils/errores'
 import { ESTADOS, ESTADOS_ABIERTOS, ESTADOS_TABLERO } from '@/utils/estados'
+import { puede } from '@/utils/permisos'
 
 const ETIQUETA = 'font-mono text-xs uppercase tracking-[0.12em] text-muted-foreground'
 const VISTAS = [
@@ -88,12 +89,14 @@ export default function Ordenes() {
       <h1 className="mt-2 text-[clamp(2.5rem,6vw,4.5rem)] font-semibold leading-[1.02] tracking-[-0.02em]">
         El taller hoy
       </h1>
-      <Button asChild className="mt-4">
-        <Link to="/ordenes/nueva">
-          <Plus />
-          Nueva orden
-        </Link>
-      </Button>
+      {puede('recepcion') && (
+        <Button asChild className="mt-4">
+          <Link to="/ordenes/nueva">
+            <Plus />
+            Nueva orden
+          </Link>
+        </Button>
+      )}
 
       <div className="my-8 flex flex-wrap items-end gap-4">
         <div className="grid w-full gap-2 sm:w-72">
