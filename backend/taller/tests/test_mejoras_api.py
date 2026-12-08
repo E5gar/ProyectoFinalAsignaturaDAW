@@ -36,6 +36,21 @@ class ReasignacionMecanicoTest(PruebaBaseMejoras):
         desasignada = self.parchar(orden_id, mecanico_id=None)
         self.assertIn('Sin asignar', desasignada.data['historial'][-1]['motivo'])
 
+    def test_reasignacion_no_duplica_el_estado_en_el_seguimiento_publico(self):
+        orden_id = self.en_diagnostico()
+        self.parchar(orden_id, mecanico_id=self.mecanico.pk)
+        self.parchar(orden_id, mecanico_id=self.otro_mecanico.pk)
+        interno = self.detalle(orden_id)['historial']
+        self.assertEqual(
+            [h['estado'] for h in interno],
+            ['RECIBIDO', 'DIAGNOSTICO', 'DIAGNOSTICO'],
+        )
+        publico = self.ver(orden_id).data['historial']
+        self.assertEqual(
+            [h['estado'] for h in publico],
+            ['RECIBIDO', 'DIAGNOSTICO'],
+        )
+
     def test_reasignar_en_presupuestado_no_altera_los_tiempos(self):
         orden_id = self.en_diagnostico()
         self.parchar(orden_id, mecanico_id=self.mecanico.pk, bahia_id=self.bahia.pk)

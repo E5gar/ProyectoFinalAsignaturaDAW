@@ -422,6 +422,7 @@ class SeguimientoSerializer(serializers.ModelSerializer):
                 'fecha': campo.to_representation(hito.fecha),
             }
             for hito in orden.historial.all()
+            if hito.estado_anterior != hito.estado_nuevo
         ]
 
 
