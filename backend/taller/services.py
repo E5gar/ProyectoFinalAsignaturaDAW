@@ -128,10 +128,12 @@ def obtener_orden(orden_id):
         raise NoEncontrado(f'No existe la orden {orden_id}.')
 
 
-def listar_ordenes(estado=None, buscar=None):
+def listar_ordenes(estado=None, buscar=None, mecanico_usuario=None):
     consulta = Orden.objects.select_related(
         'vehiculo', 'cliente', 'mecanico', 'bahia'
     )
+    if mecanico_usuario is not None:
+        consulta = consulta.filter(mecanico__usuario=mecanico_usuario)
     if estado:
         estados = [e.strip().upper() for e in estado.split(',') if e.strip()]
         validos = dict(constantes.ESTADOS)

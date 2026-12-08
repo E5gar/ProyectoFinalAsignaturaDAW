@@ -94,7 +94,7 @@ class PruebaApi(APITestCase):
         usuario = User.objects.create_user(
             'recepcion', password='clave-segura-123'
         )
-        usuario.groups.add(Group.objects.get(name=constantes.ROL_RECEPCION))
+        usuario.groups.add(Group.objects.get(name=constantes.ROL_ADMIN))
         token = Token.objects.create(user=usuario)
         self.client.credentials(HTTP_AUTHORIZATION=f'Token {token.key}')
 

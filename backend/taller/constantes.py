@@ -124,3 +124,20 @@ TIPOS_MOVIMIENTO = [
     (MOVIMIENTO_DEVOLUCION, 'Devolución'),
     (MOVIMIENTO_MERMA, 'Merma'),
 ]
+
+
+CAMPOS_EDITABLES_RECEPCION = (
+    'mecanico_id',
+    'bahia_id',
+    'fecha_prometida',
+    'costo_revision',
+    'revision_informada',
+)
+
+CAMPOS_EDITABLES_MECANICO = (
+    'diagnostico',
+    'notas_internas',
+    'notas_cliente',
+    'proximo_mantenimiento_fecha',
+    'proximo_mantenimiento_km',
+)
