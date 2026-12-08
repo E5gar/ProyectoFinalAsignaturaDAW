@@ -2,6 +2,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { agregarManoObra, agregarRepuesto, quitarItem } from '@/api/detalle'
 import Campo from '@/components/Campo'
+import AccionesLinea from '@/components/detalle/AccionesLinea'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -53,6 +54,7 @@ export default function Items({ orden, repuestos, servicios, ocupado, ejecutar }
               </p>
             </div>
             <span className="font-mono text-sm">S/ {linea.precio}</span>
+            <AccionesLinea orden={orden} linea={linea} ocupado={ocupado} ejecutar={ejecutar} />
             {editable && (
               <Button
                 variant="ghost"
