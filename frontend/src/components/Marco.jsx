@@ -2,6 +2,7 @@ import { LogOut, Menu } from 'lucide-react'
 import { useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import BotonTema from '@/components/BotonTema'
+import Logo from '@/components/Logo'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { puede } from '@/utils/permisos'
@@ -50,7 +51,7 @@ export default function Marco() {
                 </div>
               </SheetContent>
             </Sheet>
-            <span className="font-semibold">Todo Racing</span>
+            <Logo className="h-4" />
           </div>
           <nav className="hidden gap-8 sm:flex">
             <Enlaces />
