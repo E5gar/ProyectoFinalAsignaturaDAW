@@ -1,10 +1,10 @@
 export const REVISIONES = [
-  'Llanta de repuesto',
-  'Gata',
-  'Llave de ruedas',
-  'Documentos del vehículo',
-  'Radio',
-  'Luces completas',
+  { clave: 'llanta_de_repuesto', nombre: 'Llanta de repuesto' },
+  { clave: 'gata', nombre: 'Gata' },
+  { clave: 'llave_de_ruedas', nombre: 'Llave de ruedas' },
+  { clave: 'documentos', nombre: 'Documentos del vehículo' },
+  { clave: 'radio', nombre: 'Radio' },
+  { clave: 'luces', nombre: 'Luces completas' },
 ]
 
 export const COMBUSTIBLES = [
