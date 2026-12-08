@@ -9,6 +9,7 @@ import Presupuesto from '@/components/seguimiento/Presupuesto'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { mensajeDeError } from '@/utils/errores'
+import Logo from '@/components/Logo'
 import { formatearFecha } from '@/utils/formato'
 import { avisoDe } from '@/utils/seguimiento'
 
@@ -110,7 +111,10 @@ export default function Seguimiento() {
     <div className="flex min-h-svh flex-col">
       <header className="sticky top-0 z-10 border-b-[0.8px] bg-background">
         <div className="mx-auto flex h-[76px] max-w-[1224px] items-center justify-between gap-4 px-6 lg:px-16">
-          <span className="font-semibold">Mecánica Automotriz Todo Racing</span>
+          <div className="flex items-center gap-3">
+            <Logo variante="emblema" className="h-13" />
+            <span className="font-semibold">Mecánica Automotriz</span>
+          </div>
           <BotonTema />
         </div>
       </header>
