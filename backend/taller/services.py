@@ -10,15 +10,35 @@ from rest_framework.authtoken.models import Token
 
 from . import constantes
 from .excepciones import (
+    BahiaOcupada,
     Conflicto,
     DatosInvalidos,
+    FaltaAsignacion,
     KilometrajeMenor,
     NoAutenticado,
     NoEncontrado,
     OrdenAbierta,
+    OrdenCerrada,
+    OrdenNoEditable,
+    PresupuestoVacio,
+    RepuestosSinReservar,
     SinPermiso,
+    TransicionInvalida,
+    UsarAccion,
+    VersionDesactualizada,
 )
-from .models import Cliente, HistorialEstado, Orden, Vehiculo
+from .models import (
+    Bahia,
+    Cliente,
+    HistorialEstado,
+    ManoObra,
+    Mecanico,
+    Orden,
+    OrdenRepuesto,
+    Repuesto,
+    ServicioCatalogo,
+    Vehiculo,
+)
 
 CENTAVOS = Decimal('0.01')
 SEMAFORO_VERDE = 'verde'
@@ -304,3 +324,305 @@ def calcular_semaforo(orden, ahora=None):
     if orden.fecha_prometida - ahora < margen:
         return SEMAFORO_AMARILLO
     return SEMAFORO_VERDE
+
+
+ETIQUETAS_ESTADO = dict(constantes.ESTADOS)
+
+CAMPOS_EDITABLES = (
+    'fecha_prometida',
+    'diagnostico',
+    'notas_internas',
+    'notas_cliente',
+    'proximo_mantenimiento_fecha',
+    'proximo_mantenimiento_km',
+    'costo_revision',
+    'revision_informada',
+)
+
+CAMPOS_PRESUPUESTO = [
+    'presupuesto_enviado_en',
+    'presupuesto_vence_en',
+    'intentos_fallidos',
+    'bloqueado_hasta',
+    'costo_revision',
+    'revision_informada',
+]
+
+
+def _bloquear_orden(orden_id):
+    try:
+        return Orden.objects.select_for_update().get(pk=orden_id)
+    except Orden.DoesNotExist:
+        raise NoEncontrado(f'No existe la orden {orden_id}.')
+
+
+def _comprobar_version(orden, version):
+    if orden.version != version:
+        raise VersionDesactualizada(
+            'La orden cambió mientras la editabas. Recarga e inténtalo de nuevo.',
+            {'version_actual': orden.version},
+        )
+
+
+def _subir_version(orden):
+    orden.version += 1
+    orden.save(update_fields=['version'])
+
+
+def _registrar_cambio_de_estado(orden, nuevo, usuario, actor, motivo=''):
+    anterior = orden.estado
+    orden.estado = nuevo
+    orden.version += 1
+    orden.save(update_fields=['estado', 'version'])
+    HistorialEstado.objects.create(
+        orden=orden,
+        estado_anterior=anterior,
+        estado_nuevo=nuevo,
+        usuario=usuario,
+        actor=actor,
+        motivo=motivo,
+    )
+
+
+def _validar_transicion(orden, nuevo):
+    if nuevo in constantes.ESTADOS_CON_ACCION_PROPIA:
+        raise UsarAccion()
+    permitidos = constantes.TRANSICIONES.get(orden.estado, ())
+    if nuevo not in permitidos:
+        raise TransicionInvalida(
+            f'No se puede pasar de {ETIQUETAS_ESTADO[orden.estado]} '
+            f'a {ETIQUETAS_ESTADO[nuevo]}.'
+        )
+
+
+def _comprobar_bahia_libre(orden, bahia):
+    ocupante = (
+        Orden.objects.filter(bahia=bahia, estado__in=constantes.ESTADOS_EN_BAHIA)
+        .exclude(pk=orden.pk)
+        .first()
+    )
+    if ocupante is not None:
+        raise BahiaOcupada(
+            f'La bahía {bahia.nombre} está ocupada con la orden {ocupante.pk}.',
+            {'orden_id': ocupante.pk},
+        )
+
+
+def _comprobar_para_reparar(orden):
+    if orden.mecanico_id is None or orden.bahia_id is None:
+        raise FaltaAsignacion()
+    sin_reservar = orden.repuestos.filter(
+        decision=constantes.DECISION_APROBADO,
+        aporta_cliente=False,
+        repuesto__isnull=False,
+        stock_descontado=False,
+    )
+    if sin_reservar.exists():
+        raise RepuestosSinReservar()
+    _comprobar_bahia_libre(orden, orden.bahia)
+
+
+def cambiar_estado(orden_id, estado, version, motivo, usuario):
+    try:
+        with transaction.atomic():
+            orden = _bloquear_orden(orden_id)
+            _comprobar_version(orden, version)
+            _validar_transicion(orden, estado)
+            if estado == constantes.EN_REPARACION:
+                _comprobar_para_reparar(orden)
+            _registrar_cambio_de_estado(
+                orden, estado, usuario, constantes.ACTOR_PERSONAL, motivo
+            )
+    except IntegrityError:
+        raise BahiaOcupada()
+    return orden
+
+
+def _mecanico_activo(mecanico_id):
+    if mecanico_id is None:
+        return None
+    mecanico = Mecanico.objects.filter(pk=mecanico_id, activo=True).first()
+    if mecanico is None:
+        raise DatosInvalidos('El mecánico indicado no existe o está inactivo.')
+    return mecanico
+
+
+def _bahia_activa(bahia_id):
+    if bahia_id is None:
+        return None
+    bahia = Bahia.objects.filter(pk=bahia_id, activo=True).first()
+    if bahia is None:
+        raise DatosInvalidos('La bahía indicada no existe o está inactiva.')
+    return bahia
+
+
+def actualizar_orden(orden_id, datos):
+    try:
+        with transaction.atomic():
+            orden = _bloquear_orden(orden_id)
+            _comprobar_version(orden, datos['version'])
+            if orden.estado in constantes.ESTADOS_CERRADOS:
+                raise OrdenCerrada()
+            if 'mecanico_id' in datos:
+                orden.mecanico = _mecanico_activo(datos['mecanico_id'])
+            if 'bahia_id' in datos:
+                orden.bahia = _bahia_activa(datos['bahia_id'])
+                if (
+                    orden.bahia is not None
+                    and orden.estado in constantes.ESTADOS_EN_BAHIA
+                ):
+                    _comprobar_bahia_libre(orden, orden.bahia)
+            for campo in CAMPOS_EDITABLES:
+                if campo in datos:
+                    setattr(orden, campo, datos[campo])
+            if orden.estado in constantes.ESTADOS_EN_BAHIA and (
+                orden.mecanico_id is None or orden.bahia_id is None
+            ):
+                raise FaltaAsignacion(
+                    'No se puede quitar el mecánico ni la bahía '
+                    'mientras la orden está en reparación.'
+                )
+            orden.version += 1
+            orden.save()
+    except IntegrityError:
+        raise BahiaOcupada()
+    return orden
+
+
+def _orden_editable(orden_id):
+    orden = _bloquear_orden(orden_id)
+    if orden.estado != constantes.DIAGNOSTICO:
+        raise OrdenNoEditable(
+            'Los ítems solo se editan mientras la orden está en Diagnóstico.'
+        )
+    return orden
+
+
+def _buscar_repuesto(repuesto_id):
+    if repuesto_id is None:
+        raise DatosInvalidos(
+            'Elige un repuesto del catálogo o indica que lo aporta el cliente.'
+        )
+    repuesto = Repuesto.objects.filter(pk=repuesto_id, activo=True).first()
+    if repuesto is None:
+        raise DatosInvalidos('El repuesto indicado no existe o está inactivo.')
+    return repuesto
+
+
+def agregar_repuesto(orden_id, datos):
+    cantidad = datos['cantidad']
+    descuento = datos['descuento']
+    descripcion = (datos.get('descripcion') or '').strip()
+    with transaction.atomic():
+        orden = _orden_editable(orden_id)
+        if datos['aporta_cliente']:
+            if not descripcion:
+                raise DatosInvalidos('Describe el repuesto que trae el cliente.')
+            if descuento > 0:
+                raise DatosInvalidos(
+                    'Un repuesto que aporta el cliente no admite descuento.'
+                )
+            OrdenRepuesto.objects.create(
+                orden=orden,
+                repuesto=None,
+                descripcion=descripcion,
+                cantidad=cantidad,
+                precio=Decimal('0.00'),
+                descuento=Decimal('0.00'),
+                aporta_cliente=True,
+                decision=constantes.DECISION_APROBADO,
+            )
+        else:
+            repuesto = _buscar_repuesto(datos.get('repuesto_id'))
+            if descuento > repuesto.precio * cantidad:
+                raise DatosInvalidos(
+                    'El descuento no puede superar el monto de la línea.'
+                )
+            OrdenRepuesto.objects.create(
+                orden=orden,
+                repuesto=repuesto,
+                descripcion=descripcion or repuesto.nombre,
+                cantidad=cantidad,
+                precio=repuesto.precio,
+                descuento=descuento,
+                decision=constantes.DECISION_PENDIENTE,
+            )
+        _subir_version(orden)
+    return orden
+
+
+def agregar_mano_obra(orden_id, datos):
+    descripcion = (datos.get('descripcion') or '').strip()
+    precio = datos.get('precio')
+    with transaction.atomic():
+        orden = _orden_editable(orden_id)
+        servicio = None
+        if datos.get('servicio_id') is not None:
+            servicio = ServicioCatalogo.objects.filter(
+                pk=datos['servicio_id'], activo=True
+            ).first()
+            if servicio is None:
+                raise DatosInvalidos('El servicio indicado no existe o está inactivo.')
+            descripcion = descripcion or servicio.nombre
+            if precio is None:
+                precio = servicio.precio_sugerido
+        if not descripcion or precio is None:
+            raise DatosInvalidos(
+                'Indica la descripción y el precio del trabajo, '
+                'o elige un servicio del catálogo.'
+            )
+        ManoObra.objects.create(
+            orden=orden,
+            servicio=servicio,
+            descripcion=descripcion,
+            precio=precio,
+            decision=constantes.DECISION_PENDIENTE,
+        )
+        _subir_version(orden)
+    return orden
+
+
+def quitar_item(orden_id, tipo, item_id):
+    modelo = OrdenRepuesto if tipo == 'repuesto' else ManoObra
+    with transaction.atomic():
+        orden = _orden_editable(orden_id)
+        linea = modelo.objects.filter(pk=item_id, orden=orden).first()
+        if linea is None:
+            raise NoEncontrado('No existe ese ítem en la orden.')
+        linea.delete()
+        _subir_version(orden)
+    return orden
+
+
+def enviar_presupuesto(orden_id, datos, usuario):
+    with transaction.atomic():
+        orden = _bloquear_orden(orden_id)
+        if orden.estado not in (constantes.DIAGNOSTICO, constantes.PRESUPUESTADO):
+            raise TransicionInvalida(
+                'El presupuesto se envía desde Diagnóstico '
+                'y se reenvía mientras la orden está Presupuestada.'
+            )
+        if not (orden.repuestos.exists() or orden.mano_obra.exists()):
+            raise PresupuestoVacio()
+        ahora = timezone.now()
+        orden.presupuesto_enviado_en = ahora
+        orden.presupuesto_vence_en = ahora + timedelta(
+            days=constantes.VIGENCIA_PRESUPUESTO_DIAS
+        )
+        orden.intentos_fallidos = 0
+        orden.bloqueado_hasta = None
+        if 'costo_revision' in datos:
+            orden.costo_revision = datos['costo_revision']
+        if 'revision_informada' in datos:
+            orden.revision_informada = datos['revision_informada']
+        orden.save(update_fields=CAMPOS_PRESUPUESTO)
+        if orden.estado == constantes.DIAGNOSTICO:
+            _registrar_cambio_de_estado(
+                orden,
+                constantes.PRESUPUESTADO,
+                usuario,
+                constantes.ACTOR_PERSONAL,
+            )
+        else:
+            _subir_version(orden)
+    return orden
