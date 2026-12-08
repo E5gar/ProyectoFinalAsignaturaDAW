@@ -1,11 +1,10 @@
-from rest_framework import generics, status
+from rest_framework import status
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 
 from . import constantes, services
-from .models import Bahia, Mecanico, Repuesto, ServicioCatalogo
 from .permissions import (
     AdminOMecanico,
     AdminORecepcion,
@@ -20,6 +19,9 @@ from .serializers import (
     AgregarManoObraSerializer,
     AgregarRepuestoSerializer,
     AnularSerializer,
+    BahiaActualizarSerializer,
+    BahiaAdminSerializer,
+    BahiaCrearSerializer,
     BahiaResumenSerializer,
     CambiarEstadoSerializer,
     CrearOrdenSerializer,
@@ -27,13 +29,23 @@ from .serializers import (
     EntregarSerializer,
     EnviarPresupuestoSerializer,
     IndicadoresFiltroSerializer,
+    IngresoStockSerializer,
     LoginSerializer,
+    MecanicoActualizarSerializer,
+    MecanicoAdminSerializer,
+    MecanicoCrearSerializer,
     MecanicoResumenSerializer,
     OrdenDetalleSerializer,
     OrdenListaSerializer,
+    RepuestoActualizarSerializer,
+    RepuestoAdminSerializer,
     RepuestoCatalogoSerializer,
+    RepuestoCrearSerializer,
     SeguimientoSerializer,
+    ServicioActualizarSerializer,
+    ServicioAdminSerializer,
     ServicioCatalogoSerializer,
+    ServicioCrearSerializer,
     VehiculoDetalleSerializer,
     VehiculoResumenSerializer,
     VisitaSerializer,
@@ -227,28 +239,204 @@ class IndicadoresView(APIView):
         return Response(services.calcular_indicadores(**filtro.validated_data))
 
 
-class CatalogoRepuestosView(generics.ListAPIView):
-    permission_classes = [CualquierRol]
-    queryset = Repuesto.objects.filter(activo=True).order_by('nombre')
-    serializer_class = RepuestoCatalogoSerializer
+class RepuestosView(APIView):
+    def get_permissions(self):
+        if self.request.method == 'GET':
+            return [CualquierRol()]
+        return [SoloAdmin()]
+
+    def get(self, request):
+        incluir = services.es_parametro_verdadero(
+            request.query_params.get('incluir_inactivos')
+        )
+        repuestos = services.listar_repuestos(request.user, incluir)
+        serializador = RepuestoAdminSerializer if incluir else RepuestoCatalogoSerializer
+        return Response(serializador(repuestos, many=True).data)
+
+    def post(self, request):
+        datos = RepuestoCrearSerializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        repuesto = services.crear_repuesto(datos.validated_data, request.user)
+        return Response(
+            RepuestoAdminSerializer(repuesto).data,
+            status=status.HTTP_201_CREATED,
+        )
 
 
-class CatalogoMecanicosView(generics.ListAPIView):
-    permission_classes = [CualquierRol]
-    queryset = Mecanico.objects.filter(activo=True).order_by('nombre')
-    serializer_class = MecanicoResumenSerializer
+class RepuestoDetalleView(APIView):
+    def get_permissions(self):
+        if self.request.method == 'GET':
+            return [CualquierRol()]
+        return [SoloAdmin()]
+
+    def get(self, request, repuesto_id):
+        repuesto = services.obtener_repuesto(repuesto_id, request.user)
+        es_admin = services.obtener_rol(request.user) == constantes.ROL_ADMIN
+        serializador = RepuestoAdminSerializer if es_admin else RepuestoCatalogoSerializer
+        return Response(serializador(repuesto).data)
+
+    def patch(self, request, repuesto_id):
+        datos = RepuestoActualizarSerializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        repuesto = services.actualizar_repuesto(repuesto_id, datos.validated_data)
+        return Response(RepuestoAdminSerializer(repuesto).data)
+
+    def delete(self, request, repuesto_id):
+        repuesto = services.desactivar_repuesto(repuesto_id)
+        return Response(RepuestoAdminSerializer(repuesto).data)
 
 
-class CatalogoBahiasView(generics.ListAPIView):
-    permission_classes = [CualquierRol]
-    queryset = Bahia.objects.filter(activo=True).order_by('nombre')
-    serializer_class = BahiaResumenSerializer
+class RepuestoIngresoView(APIView):
+    permission_classes = [SoloAdmin]
+
+    def post(self, request, repuesto_id):
+        datos = IngresoStockSerializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        repuesto = services.registrar_ingreso_stock(
+            repuesto_id, usuario=request.user, **datos.validated_data
+        )
+        return Response(RepuestoAdminSerializer(repuesto).data)
 
 
-class CatalogoServiciosView(generics.ListAPIView):
-    permission_classes = [CualquierRol]
-    queryset = ServicioCatalogo.objects.filter(activo=True).order_by('nombre')
-    serializer_class = ServicioCatalogoSerializer
+class MecanicosView(APIView):
+    def get_permissions(self):
+        if self.request.method == 'GET':
+            return [CualquierRol()]
+        return [SoloAdmin()]
+
+    def get(self, request):
+        incluir = services.es_parametro_verdadero(
+            request.query_params.get('incluir_inactivos')
+        )
+        mecanicos = services.listar_mecanicos(request.user, incluir)
+        serializador = MecanicoAdminSerializer if incluir else MecanicoResumenSerializer
+        return Response(serializador(mecanicos, many=True).data)
+
+    def post(self, request):
+        datos = MecanicoCrearSerializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        mecanico = services.crear_mecanico(datos.validated_data)
+        return Response(
+            MecanicoAdminSerializer(mecanico).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class MecanicoDetalleView(APIView):
+    def get_permissions(self):
+        if self.request.method == 'GET':
+            return [CualquierRol()]
+        return [SoloAdmin()]
+
+    def get(self, request, mecanico_id):
+        mecanico = services.obtener_mecanico(mecanico_id, request.user)
+        es_admin = services.obtener_rol(request.user) == constantes.ROL_ADMIN
+        serializador = MecanicoAdminSerializer if es_admin else MecanicoResumenSerializer
+        return Response(serializador(mecanico).data)
+
+    def patch(self, request, mecanico_id):
+        datos = MecanicoActualizarSerializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        mecanico = services.actualizar_mecanico(mecanico_id, datos.validated_data)
+        return Response(MecanicoAdminSerializer(mecanico).data)
+
+    def delete(self, request, mecanico_id):
+        mecanico = services.desactivar_mecanico(mecanico_id)
+        return Response(MecanicoAdminSerializer(mecanico).data)
+
+
+class BahiasView(APIView):
+    def get_permissions(self):
+        if self.request.method == 'GET':
+            return [CualquierRol()]
+        return [SoloAdmin()]
+
+    def get(self, request):
+        incluir = services.es_parametro_verdadero(
+            request.query_params.get('incluir_inactivos')
+        )
+        bahias = services.listar_bahias(request.user, incluir)
+        serializador = BahiaAdminSerializer if incluir else BahiaResumenSerializer
+        return Response(serializador(bahias, many=True).data)
+
+    def post(self, request):
+        datos = BahiaCrearSerializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        bahia = services.crear_bahia(datos.validated_data)
+        return Response(
+            BahiaAdminSerializer(bahia).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class BahiaDetalleView(APIView):
+    def get_permissions(self):
+        if self.request.method == 'GET':
+            return [CualquierRol()]
+        return [SoloAdmin()]
+
+    def get(self, request, bahia_id):
+        bahia = services.obtener_bahia(bahia_id, request.user)
+        es_admin = services.obtener_rol(request.user) == constantes.ROL_ADMIN
+        serializador = BahiaAdminSerializer if es_admin else BahiaResumenSerializer
+        return Response(serializador(bahia).data)
+
+    def patch(self, request, bahia_id):
+        datos = BahiaActualizarSerializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        bahia = services.actualizar_bahia(bahia_id, datos.validated_data)
+        return Response(BahiaAdminSerializer(bahia).data)
+
+    def delete(self, request, bahia_id):
+        bahia = services.desactivar_bahia(bahia_id)
+        return Response(BahiaAdminSerializer(bahia).data)
+
+
+class ServiciosView(APIView):
+    def get_permissions(self):
+        if self.request.method == 'GET':
+            return [CualquierRol()]
+        return [SoloAdmin()]
+
+    def get(self, request):
+        incluir = services.es_parametro_verdadero(
+            request.query_params.get('incluir_inactivos')
+        )
+        servicios = services.listar_servicios(request.user, incluir)
+        serializador = ServicioAdminSerializer if incluir else ServicioCatalogoSerializer
+        return Response(serializador(servicios, many=True).data)
+
+    def post(self, request):
+        datos = ServicioCrearSerializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        servicio = services.crear_servicio(datos.validated_data)
+        return Response(
+            ServicioAdminSerializer(servicio).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class ServicioDetalleView(APIView):
+    def get_permissions(self):
+        if self.request.method == 'GET':
+            return [CualquierRol()]
+        return [SoloAdmin()]
+
+    def get(self, request, servicio_id):
+        servicio = services.obtener_servicio(servicio_id, request.user)
+        es_admin = services.obtener_rol(request.user) == constantes.ROL_ADMIN
+        serializador = ServicioAdminSerializer if es_admin else ServicioCatalogoSerializer
+        return Response(serializador(servicio).data)
+
+    def patch(self, request, servicio_id):
+        datos = ServicioActualizarSerializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        servicio = services.actualizar_servicio(servicio_id, datos.validated_data)
+        return Response(ServicioAdminSerializer(servicio).data)
+
+    def delete(self, request, servicio_id):
+        servicio = services.desactivar_servicio(servicio_id)
+        return Response(ServicioAdminSerializer(servicio).data)
 
 
 class LimiteSeguimiento(AnonRateThrottle):
