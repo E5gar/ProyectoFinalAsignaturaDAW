@@ -2,6 +2,8 @@ import { ArrowUpRight } from 'lucide-react'
 import { useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { iniciarSesion } from '@/api/auth'
+import Foto from '@/components/animacion/Foto'
+import PalabrasQueSuben from '@/components/animacion/PalabrasQueSuben'
 import BotonTema from '@/components/BotonTema'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -17,7 +19,6 @@ export default function Login() {
   const [clave, setClave] = useState('')
   const [error, setError] = useState('')
   const [enviando, setEnviando] = useState(false)
-  const [fotoFallida, setFotoFallida] = useState(false)
 
   if (haySesion()) {
     return <Navigate to="/ordenes" replace />
@@ -48,9 +49,10 @@ export default function Login() {
       <main className="mx-auto grid w-full max-w-[1224px] flex-1 items-center gap-12 px-6 py-12 md:grid-cols-[1fr_1.2fr] lg:px-16">
         <section>
           <p className={ETIQUETA}>Ingreso del personal</p>
-          <h1 className="mt-2 text-[clamp(2.5rem,6vw,4.5rem)] font-semibold leading-[1.02] tracking-[-0.02em]">
-            Cada auto, bien visto
-          </h1>
+          <PalabrasQueSuben
+            texto="Cada auto, bien visto"
+            className="mt-2 text-[clamp(2.5rem,6vw,4.5rem)] font-semibold leading-[1.02] tracking-[-0.02em]"
+          />
 
           <form onSubmit={ingresar} className="mt-8 grid max-w-sm gap-4">
             <div className="grid gap-2">
@@ -84,16 +86,12 @@ export default function Login() {
           </form>
         </section>
 
-        <div className="hidden aspect-[4/3] overflow-hidden rounded-sm bg-secondary md:block">
-          {!fotoFallida && (
-            <img
-              src="/img/login.jpg"
-              alt="Trabajo en un taller mecánico"
-              className="size-full object-cover"
-              onError={() => setFotoFallida(true)}
-            />
-          )}
-        </div>
+        <Foto
+          src="/img/login.jpg"
+          alt="Trabajo en un taller mecánico"
+          efecto="cursor"
+          className="hidden md:block"
+        />
       </main>
 
       <footer className="border-t-[0.8px]">
