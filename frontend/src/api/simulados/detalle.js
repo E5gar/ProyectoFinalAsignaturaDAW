@@ -97,8 +97,8 @@ export function simularPeticion(method, url, datos = {}) {
   if (method === 'patch') {
     const { mecanico_id, bahia_id, version: _version, ...resto } = datos
     Object.assign(orden, resto)
-    orden.mecanico = CATALOGOS.mecanicos.find((m) => m.id === mecanico_id) ?? null
-    orden.bahia = CATALOGOS.bahias.find((b) => b.id === bahia_id) ?? null
+    if (mecanico_id !== undefined) orden.mecanico = CATALOGOS.mecanicos.find((m) => m.id === mecanico_id) ?? null
+    if (bahia_id !== undefined) orden.bahia = CATALOGOS.bahias.find((b) => b.id === bahia_id) ?? null
   } else if (method === 'delete') {
     const grupo = accion === 'repuestos' ? 'repuestos' : 'mano_obra'
     orden[grupo] = orden[grupo].filter((linea) => linea.id !== Number(item))
