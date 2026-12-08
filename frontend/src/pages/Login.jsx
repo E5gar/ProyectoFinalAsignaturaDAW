@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { mensajeDeError } from '@/utils/errores'
+import Logo from '@/components/Logo'
 import { guardarSesion, haySesion } from '@/utils/sesion'
 
 const ETIQUETA = 'font-mono text-xs uppercase tracking-[0.12em] text-muted-foreground'
@@ -41,7 +42,10 @@ export default function Login() {
     <div className="flex min-h-svh flex-col">
       <header className="sticky top-0 border-b-[0.8px] bg-background">
         <div className="mx-auto flex h-[76px] max-w-[1224px] items-center justify-between gap-4 px-6 lg:px-16">
-          <span className="font-semibold">Mecánica Automotriz Todo Racing</span>
+          <div className="flex items-center gap-3">
+            <Logo variante="emblema" className="h-13" />
+            <span className="font-semibold">Mecánica Automotriz</span>
+          </div>
           <BotonTema />
         </div>
       </header>
