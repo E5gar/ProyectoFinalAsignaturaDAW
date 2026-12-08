@@ -1,4 +1,4 @@
-﻿from django.db import IntegrityError, transaction
+from django.db import IntegrityError, transaction
 from django.test import TestCase
 
 from taller import constantes
