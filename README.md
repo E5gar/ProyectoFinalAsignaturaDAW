@@ -4,12 +4,24 @@ Sistema web para llevar las órdenes de servicio de un taller mecánico. Recepci
 
 Taller de referencia: Mecánica Automotriz Todo Racing, El Tambo, Huancayo.
 
+## Arquitectura
+
+El backend está dividido en 3 microservicios Django/DRF con bases de datos PostgreSQL independientes, detrás de un API Gateway en nginx:
+
+| Servicio | Responsabilidad | Base de datos |
+|---|---|---|
+| `gateway` (nginx, puerto `8000`) | Punto de entrada único bajo `/api/`. Bloquea `/api/interno/`. | — |
+| `servicios/usuarios` | Autenticación, roles, verificación interna de tokens y `/admin/`. | `usuarios` |
+| `servicios/inventario` | Catálogo de repuestos, movimientos de stock y reserva todo o nada. | `inventario` |
+| `servicios/ordenes` | Órdenes, vehículos, mecánicos, bahías, servicios, seguimiento público, indicadores y alertas. | `ordenes` |
+| `frontend` | Aplicación SPA en React, Vite, Tailwind CSS y shadcn/ui. | — |
+
 ## Qué incluye
 
 - Recepción de vehículos por placa, con checklist, kilometraje, combustible, daños y objetos dejados.
 - Presupuesto con repuestos y mano de obra, con IGV desglosado.
 - Aprobación del cliente desde un enlace público, con código de 4 dígitos y bloqueo tras 5 intentos fallidos.
-- Reserva de stock de todo o nada, sin descontar dos veces.
+- Reserva de stock de todo o nada entre `ordenes` e `inventario`, con compensación ante fallos.
 - Devolución de repuestos sobrantes al stock y registro de mermas con reposición sin doble cobro.
 - Estados de la orden desde Recibido hasta Entregado, con línea de tiempo, semáforo de atraso y reasignación de mecánico registrada.
 - Asignación de mecánico y bahía, con una sola orden en reparación por bahía.
@@ -23,98 +35,68 @@ Taller de referencia: Mecánica Automotriz Todo Racing, El Tambo, Huancayo.
 
 | Parte | Herramientas |
 |---|---|
-| Servidor | Python 3.12, Django 5.2, Django REST Framework |
-| Base de datos | PostgreSQL |
+| Microservicios | Python 3.12, Django 5.2, Django REST Framework |
+| API Gateway | Nginx |
+| Bases de datos | PostgreSQL 16 (una base por servicio) |
+| Contenedores | Docker y Docker Compose |
 | Pantallas | React con Vite, Tailwind CSS, shadcn/ui, Lucide, Recharts, Motion |
 
 ## Requisitos
 
-- Python 3.12 o superior.
-- PostgreSQL. Con otra base de datos las restricciones y el bloqueo de filas no funcionan igual.
-- Node.js y npm, para las pantallas.
+- Docker y Docker Compose (para levantar los microservicios, bases de datos y gateway).
+- Node.js y npm (para las pantallas).
 
-## Servidor
+## Levantar los microservicios
 
-Todos los comandos se ejecutan desde la carpeta `backend`.
+Desde la raíz del repositorio:
 
 ```powershell
-cd backend
-python -m venv venv
-.\venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+docker compose up --build
 ```
 
-En macOS o Linux, la activación es `source venv/bin/activate`.
+Al iniciar, cada servicio aplica sus migraciones automáticamente y el API Gateway queda escuchando en `http://localhost:8000/api/`.
 
-Crea la base de datos:
-
-```powershell
-psql -U postgres -c "CREATE DATABASE taller;"
-```
-
-Crea el archivo `.env` a partir del ejemplo y completa los valores:
+Para crear tu usuario administrador en `usuarios`:
 
 ```powershell
-Copy-Item .env.example .env
-python -c "from django.core.management.utils import get_random_secret_key as g; print(g())"
-```
-
-| Variable | Qué poner |
-|---|---|
-| `SECRET_KEY` | La clave que imprimió el comando anterior, entre comillas simples |
-| `DEBUG` | `True` en desarrollo |
-| `DB_NAME` | `taller` |
-| `DB_USER` | El usuario de tu PostgreSQL |
-| `DB_PASSWORD` | La contraseña de tu PostgreSQL |
-| `DB_HOST` | `localhost` |
-| `DB_PORT` | `5432` |
-| `CORS_ALLOWED_ORIGINS` | `http://localhost:5173` |
-
-El archivo `.env` nunca se sube al repositorio.
-
-Aplica las migraciones y arranca el servidor:
-
-```powershell
-python manage.py migrate
-python manage.py runserver
-```
-
-La API queda en `http://localhost:8000/api/`.
-
-Para entrar con tu propio usuario administrador:
-
-```powershell
-python manage.py createsuperuser
+docker compose exec usuarios python manage.py createsuperuser
 ```
 
 ## Datos de demostración
 
+Ejecuta los comandos en este orden (`ordenes` consulta a `usuarios` e `inventario`):
+
 ```powershell
-python manage.py cargar_demo
+docker compose exec usuarios python manage.py cargar_demo
+docker compose exec inventario python manage.py cargar_demo
+docker compose exec ordenes python manage.py cargar_demo
 ```
 
-El comando borra los datos del taller de tu base local y carga datos ficticios. Solo funciona con `DEBUG=True`. No toca otros usuarios, como el que creaste con `createsuperuser`.
-
-Carga:
+Solo funcionan con `DEBUG=True`. Cargan:
 
 - Tres usuarios: `admin_demo`, `recepcion_demo` y `mecanico_demo`, todos con la clave `demo-taller-2026`.
 - Tres mecánicos, tres bahías (una sin órdenes terminadas), diez repuestos (uno sin stock) y cuatro servicios.
-- Seis órdenes, DEMO01 a DEMO06, en estados distintos.
-
-Al terminar imprime, para cada orden, su código y su enlace de seguimiento. La orden DEMO04 queda en Presupuestado: se aprueba desde su enlace con el código `0104`.
+- Seis órdenes, DEMO01 a DEMO06, en estados distintos. La orden DEMO04 queda en Presupuestado y se aprueba con el código `0104`.
 
 ## Pruebas
 
 ```powershell
-python manage.py test taller
-python manage.py makemigrations --check --dry-run
+docker compose exec usuarios python manage.py test
+docker compose exec inventario python manage.py test
+docker compose exec ordenes python manage.py test
 ```
 
-El usuario de PostgreSQL necesita permiso para crear bases, porque las pruebas crean una base temporal. El segundo comando debe responder `No changes detected`.
+Para comprobar migraciones pendientes en cada servicio:
+
+```powershell
+docker compose exec usuarios python manage.py makemigrations --check --dry-run
+docker compose exec inventario python manage.py makemigrations --check --dry-run
+docker compose exec ordenes python manage.py makemigrations --check --dry-run
+```
 
 ## Pantallas
 
-Todos los comandos se ejecutan desde la carpeta `frontend`.
+Todos los comandos se ejecutan desde la carpeta `frontend`:
 
 ```powershell
 cd frontend
@@ -123,7 +105,7 @@ npm ci
 npm run dev
 ```
 
-La variable `VITE_API_URL` del archivo `.env` apunta a la API, por ejemplo `http://localhost:8000/api`. Las pantallas quedan en `http://localhost:5173`.
+La variable `VITE_API_URL` del archivo `.env` apunta al gateway (`http://localhost:8000/api`). Las pantallas quedan en `http://localhost:5173`.
 
 ## Roles
 
@@ -143,7 +125,7 @@ La variable `VITE_API_URL` del archivo `.env` apunta a la API, por ejemplo `http
 
 ## API
 
-Base: `/api`. Las rutas del personal llevan la cabecera `Authorization: Token <token>`, con el token que devuelve el inicio de sesión. Las rutas públicas no llevan sesión.
+Base: `/api` (en el gateway). Las rutas del personal llevan la cabecera `Authorization: Token <token>`, con el token que devuelve el inicio de sesión. Las rutas públicas no llevan sesión.
 
 Todos los errores tienen la misma forma:
 
@@ -155,61 +137,35 @@ Todos los errores tienen la misma forma:
 }
 ```
 
-| Ruta | Uso |
-|---|---|
-| `POST /auth/login/` | Inicio de sesión: devuelve token, rol, usuario y nombre |
-| `GET /vehiculos/{placa}/` | Datos del vehículo, propietario, último kilometraje y orden abierta |
-| `GET /vehiculos/{placa}/historial/` | Visitas anteriores del vehículo |
-| `PATCH /vehiculos/{id}/corregir-placa/` | Corregir placa con registro en auditoría (solo administrador) |
-| `GET /ordenes/?estado=&buscar=` | Lista, con filtro por estado y búsqueda por placa, cliente o número |
-| `POST /ordenes/` | Crear orden. Responde 201 si es nueva y 200 si se repite la clave de idempotencia |
-| `GET /ordenes/{id}/` | Detalle con ítems, totales, semáforo e historial |
-| `PATCH /ordenes/{id}/` | Editar los campos permitidos según el rol |
-| `POST /ordenes/{id}/estado/` | Cambio de estado del taller |
-| `GET /ordenes/{id}/historial/` | Línea de tiempo de cambios de la orden |
-| `POST /ordenes/{id}/repuestos/` | Agregar repuesto |
-| `POST /ordenes/{id}/mano-obra/` | Agregar trabajo |
-| `DELETE /ordenes/{id}/repuestos/{item}/` | Quitar repuesto |
-| `DELETE /ordenes/{id}/mano-obra/{item}/` | Quitar trabajo |
-| `POST /ordenes/{id}/repuestos/{item}/devolver/` | Devolver repuesto sobrante al stock y dejar de cobrarlo |
-| `POST /ordenes/{id}/repuestos/{item}/merma/` | Registrar repuesto defectuoso y reponer desde stock |
-| `POST /ordenes/{id}/presupuesto/enviar/` | Enviar o reenviar el presupuesto |
-| `POST /ordenes/{id}/reservar/` | Reintentar la reserva de stock |
-| `POST /ordenes/{id}/entregar/` | Entregar con nombre y DNI de quien recoge |
-| `POST /ordenes/{id}/anular/` | Anular con motivo |
-| `POST /ordenes/{id}/revertir/` | Revertir de Listo a En reparación o de Entregado a Listo (solo administrador) |
-| `GET /repuestos/`, `/mecanicos/`, `/bahias/`, `/servicios/` | Listar catálogos (con `?incluir_inactivos=1` para administrador) |
-| `POST` y `{id}/` (`GET`, `PATCH`, `DELETE`) en catálogos | Crear, consultar, editar y desactivar registros (solo administrador) |
-| `POST /repuestos/{id}/ingreso/` | Registrar ingreso de stock (solo administrador) |
-| `GET /indicadores/?desde=&hasta=` | Indicadores por bahía |
-| `GET /alertas/` | Repuestos con stock bajo, presupuestos sin respuesta y autos listos sin recoger |
-| `GET /publico/seguimiento/{token}/` | Vista del cliente, sin sesión |
-| `POST /publico/seguimiento/{token}/decision/` | Aprobar o rechazar, sin sesión |
+| Ruta | Servicio | Uso |
+|---|---|---|
+| `POST /auth/login/` | `usuarios` | Inicio de sesión: devuelve token, rol, usuario y nombre |
+| `GET /repuestos/`, `POST /repuestos/`, `{id}/`, `POST {id}/ingreso/` | `inventario` | Catálogo de repuestos e ingresos de stock |
+| `GET /vehiculos/{placa}/`, `historial/`, `PATCH {id}/corregir-placa/` | `ordenes` | Vehículos, historial y corrección de placa |
+| `GET /ordenes/`, `POST /ordenes/`, `{id}/` (`GET`, `PATCH`) | `ordenes` | Listado, recepción y edición |
+| `POST /ordenes/{id}/estado/`, `repuestos/`, `mano-obra/`, `presupuesto/enviar/`, `reservar/`, `entregar/`, `anular/`, `revertir/` | `ordenes` | Flujo completo de la orden |
+| `GET /mecanicos/`, `/bahias/`, `/servicios/` (`POST`, `PATCH`, `DELETE` para admin) | `ordenes` | Catálogos operativos |
+| `GET /indicadores/?desde=&hasta=` | `ordenes` | Indicadores por bahía |
+| `GET /alertas/` | `ordenes` | Alertas combinando stock bajo de `inventario` y órdenes |
+| `GET/POST /publico/seguimiento/{token}/` | `ordenes` | Seguimiento público y aprobación del cliente |
 
 ## Estructura
 
 ```
-backend/
-  config/               ajustes y rutas generales
-  taller/
-    models.py           tablas
-    constantes.py       estados, transiciones y parámetros
-    excepciones.py      errores con código estable
-    services.py         reglas de negocio
-    serializers.py      qué entra y qué sale por la API
-    permissions.py      permisos por rol
-    views.py, urls.py
-    management/commands/cargar_demo.py
-    tests/
-frontend/
-  public/img/           fotos del proyecto
-  public/fonts/         tipografías
-  src/                  pantallas, componentes y cliente de la API
+gateway/
+  Dockerfile
+  nginx.conf            enrutamiento hacia los microservicios
+servicios/
+  usuarios/             autenticación, roles y validación interna
+  inventario/           repuestos y movimientos de stock
+  ordenes/              órdenes, vehículos, seguimiento e indicadores
+frontend/               pantallas en React y Vite
+docker-compose.yml      orquestación de servicios, bases de datos y gateway
 ```
 
 ## Parámetros
 
-Los valores del negocio viven en `backend/taller/constantes.py`: IGV, vigencia del presupuesto y del enlace, intentos y minutos de bloqueo, umbrales de alertas y el límite de peticiones del enlace público.
+Los valores del negocio viven en `servicios/ordenes/taller/constantes.py`: IGV, vigencia del presupuesto y del enlace, intentos y minutos de bloqueo, umbrales de alertas y el límite de peticiones del enlace público.
 
 ## Créditos
 
