@@ -175,6 +175,20 @@ frontend/               pantallas en React y Vite
 docker-compose.yml      orquestación de servicios, bases de datos y gateway
 ```
 
+## Despliegue en producción (Render, Aiven, Cloudflare Pages y UptimeRobot)
+
+Para publicar la arquitectura de microservicios en la nube:
+
+1. **Aiven (PostgreSQL):** dentro de tu instancia PostgreSQL crea 3 bases de datos lógicas (`usuarios`, `inventario`, `ordenes`) y usa `DB_SSLMODE=require`.
+2. **Render (3 microservicios + gateway):**
+   - `todo-racing-usuarios` (raíz `servicios/usuarios`, Python, `gunicorn config.wsgi:application --workers 2`, build con `collectstatic --noinput && migrate`, salud `/api/salud/`).
+   - `todo-racing-inventario` (raíz `servicios/inventario`, Python, `gunicorn`, salud `/api/salud/`).
+   - `todo-racing-ordenes` (raíz `servicios/ordenes`, Python, `gunicorn`, salud `/api/salud/`).
+   - `todo-racing-api` (raíz `gateway`, Docker, recibe `USUARIOS_URL`, `INVENTARIO_URL` y `ORDENES_URL` de Render, salud `/salud/`).
+   - Comparte la misma `INTERNAL_API_KEY` en `usuarios`, `inventario` y `ordenes`, y configura `ALLOWED_HOSTS=.onrender.com`, `CSRF_TRUSTED_ORIGINS` (URL del gateway en `usuarios`) y `CORS_ALLOWED_ORIGINS` (dominio de Cloudflare Pages).
+3. **Cloudflare Pages (`frontend`):** configura `VITE_API_URL` apuntando al gateway (`https://<tu-gateway>.onrender.com/api`) y `VITE_DATOS_SIMULADOS=false`.
+4. **UptimeRobot:** agrega monitores cada 12 minutos para `/salud/` del gateway y `/api/salud/` de cada microservicio.
+
 ## Parámetros
 
 Los valores del negocio viven en `servicios/ordenes/taller/constantes.py`: IGV, vigencia del presupuesto y del enlace, intentos y minutos de bloqueo, umbrales de alertas y el límite de peticiones del enlace público.
