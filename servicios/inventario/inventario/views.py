@@ -1,3 +1,4 @@
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -22,6 +23,20 @@ class RepuestosView(APIView):
             return [CualquierRol()]
         return [SoloAdmin()]
 
+    @extend_schema(
+        tags=['Repuestos'],
+        summary='Listar repuestos',
+        parameters=[
+            OpenApiParameter(
+                'incluir_inactivos',
+                bool,
+                OpenApiParameter.QUERY,
+                required=False,
+                description='Incluir repuestos inactivos (solo administrador: 1, true o si).',
+            )
+        ],
+        responses={200: RepuestoAdminSerializer(many=True)},
+    )
     def get(self, request):
         incluir = services.es_parametro_verdadero(
             request.query_params.get('incluir_inactivos')
@@ -30,6 +45,12 @@ class RepuestosView(APIView):
         serializador = RepuestoAdminSerializer if incluir else RepuestoCatalogoSerializer
         return Response(serializador(repuestos, many=True).data)
 
+    @extend_schema(
+        tags=['Repuestos'],
+        summary='Crear repuesto',
+        request=RepuestoCrearSerializer,
+        responses={201: RepuestoAdminSerializer},
+    )
     def post(self, request):
         datos = RepuestoCrearSerializer(data=request.data)
         datos.is_valid(raise_exception=True)
@@ -46,18 +67,34 @@ class RepuestoDetalleView(APIView):
             return [CualquierRol()]
         return [SoloAdmin()]
 
+    @extend_schema(
+        tags=['Repuestos'],
+        summary='Consultar repuesto',
+        responses={200: RepuestoAdminSerializer},
+    )
     def get(self, request, repuesto_id):
         repuesto = services.obtener_repuesto(repuesto_id, request.user)
         es_admin = services.obtener_rol(request.user) == constantes.ROL_ADMIN
         serializador = RepuestoAdminSerializer if es_admin else RepuestoCatalogoSerializer
         return Response(serializador(repuesto).data)
 
+    @extend_schema(
+        tags=['Repuestos'],
+        summary='Editar repuesto',
+        request=RepuestoActualizarSerializer,
+        responses={200: RepuestoAdminSerializer},
+    )
     def patch(self, request, repuesto_id):
         datos = RepuestoActualizarSerializer(data=request.data)
         datos.is_valid(raise_exception=True)
         repuesto = services.actualizar_repuesto(repuesto_id, datos.validated_data)
         return Response(RepuestoAdminSerializer(repuesto).data)
 
+    @extend_schema(
+        tags=['Repuestos'],
+        summary='Desactivar repuesto',
+        responses={200: RepuestoAdminSerializer},
+    )
     def delete(self, request, repuesto_id):
         repuesto = services.desactivar_repuesto(repuesto_id)
         return Response(RepuestoAdminSerializer(repuesto).data)
@@ -66,6 +103,12 @@ class RepuestoDetalleView(APIView):
 class RepuestoIngresoView(APIView):
     permission_classes = [SoloAdmin]
 
+    @extend_schema(
+        tags=['Repuestos'],
+        summary='Registrar ingreso de stock',
+        request=IngresoStockSerializer,
+        responses={200: RepuestoAdminSerializer},
+    )
     def post(self, request, repuesto_id):
         datos = IngresoStockSerializer(data=request.data)
         datos.is_valid(raise_exception=True)
@@ -75,6 +118,7 @@ class RepuestoIngresoView(APIView):
         return Response(RepuestoAdminSerializer(repuesto).data)
 
 
+@extend_schema(exclude=True)
 class VistaInterna(APIView):
     authentication_classes = []
     permission_classes = [ClaveInterna]

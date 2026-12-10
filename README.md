@@ -10,11 +10,11 @@ El backend está dividido en 3 microservicios Django/DRF con bases de datos Post
 
 | Servicio | Responsabilidad | Base de datos |
 |---|---|---|
-| `gateway` (nginx, puerto `8000`) | Punto de entrada único bajo `/api/`. Bloquea `/api/interno/`. | — |
+| `gateway` (nginx, puerto `8000`) | Punto de entrada único bajo `/api/`. Bloquea `/api/interno/`. | - |
 | `servicios/usuarios` | Autenticación, roles, verificación interna de tokens y `/admin/`. | `usuarios` |
 | `servicios/inventario` | Catálogo de repuestos, movimientos de stock y reserva todo o nada. | `inventario` |
 | `servicios/ordenes` | Órdenes, vehículos, mecánicos, bahías, servicios, seguimiento público, indicadores y alertas. | `ordenes` |
-| `frontend` | Aplicación SPA en React, Vite, Tailwind CSS y shadcn/ui. | — |
+| `frontend` | Aplicación SPA en React, Vite, Tailwind CSS y shadcn/ui. | - |
 
 ## Qué incluye
 
@@ -106,6 +106,18 @@ npm run dev
 ```
 
 La variable `VITE_API_URL` del archivo `.env` apunta al gateway (`http://localhost:8000/api`). Las pantallas quedan en `http://localhost:5173`.
+
+## Documentación de la API (Swagger / OpenAPI)
+
+Cada microservicio expone su especificación OpenAPI 3 y su interfaz interactiva Swagger UI a través del gateway en `http://localhost:8000`:
+
+| Servicio | Swagger UI | Esquema OpenAPI |
+|---|---|---|
+| `ordenes` | `http://localhost:8000/api/docs/` | `http://localhost:8000/api/schema/` |
+| `usuarios` | `http://localhost:8000/api/auth/docs/` | `http://localhost:8000/api/auth/schema/` |
+| `inventario` | `http://localhost:8000/api/repuestos/docs/` | `http://localhost:8000/api/repuestos/schema/` |
+
+Para probar rutas protegidas desde Swagger UI, inicia sesión en `POST /api/auth/login/`, copia el token, haz clic en **Authorize** e ingresa `Token <tu_token>`.
 
 ## Roles
 
