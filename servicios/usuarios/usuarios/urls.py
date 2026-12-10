@@ -5,6 +5,7 @@ from rest_framework.permissions import AllowAny
 from . import views
 
 urlpatterns = [
+    path('salud/', views.SaludView.as_view(), name='salud'),
     path('auth/login/', views.LoginView.as_view(), name='login'),
     path(
         'auth/schema/',
