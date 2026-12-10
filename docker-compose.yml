@@ -1,0 +1,119 @@
+services:
+  db-usuarios:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: usuarios
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+    volumes:
+      - pg_usuarios:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d usuarios"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  db-inventario:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: inventario
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+    volumes:
+      - pg_inventario:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d inventario"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  db-ordenes:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ordenes
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+    volumes:
+      - pg_ordenes:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ordenes"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  usuarios:
+    build: ./servicios/usuarios
+    command: sh -c "python manage.py migrate --noinput && python manage.py runserver 0.0.0.0:8001"
+    environment:
+      SECRET_KEY: ${SECRET_KEY_USUARIOS:-clave-usuarios-desarrollo}
+      DEBUG: ${DEBUG:-True}
+      DB_NAME: usuarios
+      DB_USER: postgres
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      DB_HOST: db-usuarios
+      DB_PORT: 5432
+      ALLOWED_HOSTS: localhost,127.0.0.1,usuarios
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-clave-interna-desarrollo}
+    depends_on:
+      db-usuarios:
+        condition: service_healthy
+
+  inventario:
+    build: ./servicios/inventario
+    command: sh -c "python manage.py migrate --noinput && python manage.py runserver 0.0.0.0:8002"
+    environment:
+      SECRET_KEY: ${SECRET_KEY_INVENTARIO:-clave-inventario-desarrollo}
+      DEBUG: ${DEBUG:-True}
+      DB_NAME: inventario
+      DB_USER: postgres
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      DB_HOST: db-inventario
+      DB_PORT: 5432
+      ALLOWED_HOSTS: localhost,127.0.0.1,inventario
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-clave-interna-desarrollo}
+      USUARIOS_URL: http://usuarios:8001
+    depends_on:
+      db-inventario:
+        condition: service_healthy
+      usuarios:
+        condition: service_started
+
+  ordenes:
+    build: ./servicios/ordenes
+    command: sh -c "python manage.py migrate --noinput && python manage.py runserver 0.0.0.0:8003"
+    environment:
+      SECRET_KEY: ${SECRET_KEY_ORDENES:-clave-ordenes-desarrollo}
+      DEBUG: ${DEBUG:-True}
+      DB_NAME: ordenes
+      DB_USER: postgres
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      DB_HOST: db-ordenes
+      DB_PORT: 5432
+      ALLOWED_HOSTS: localhost,127.0.0.1,ordenes
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-clave-interna-desarrollo}
+      USUARIOS_URL: http://usuarios:8001
+      INVENTARIO_URL: http://inventario:8002
+    depends_on:
+      db-ordenes:
+        condition: service_healthy
+      usuarios:
+        condition: service_started
+      inventario:
+        condition: service_started
+
+  gateway:
+    build: ./gateway
+    ports:
+      - "8000:80"
+    depends_on:
+      - usuarios
+      - inventario
+      - ordenes
+
+volumes:
+  pg_usuarios:
+  pg_inventario:
+  pg_ordenes:
