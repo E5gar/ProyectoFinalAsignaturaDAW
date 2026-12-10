@@ -6,6 +6,7 @@ from . import views
 from . import esquemas  # noqa: F401
 
 urlpatterns = [
+    path('salud/', views.SaludView.as_view(), name='salud'),
     path(
         'repuestos/schema/',
         SpectacularAPIView.as_view(

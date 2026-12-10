@@ -7,19 +7,28 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 load_dotenv(BASE_DIR / '.env')
 
+
+def lista_env(nombre, por_defecto=''):
+    return [
+        valor.strip()
+        for valor in os.environ.get(nombre, por_defecto).split(',')
+        if valor.strip()
+    ]
+
+
 SECRET_KEY = os.environ['SECRET_KEY']
 
 DEBUG = os.environ.get('DEBUG', 'False') == 'True'
 
-ALLOWED_HOSTS = [
-    host
-    for host in os.environ.get('ALLOWED_HOSTS', 'localhost,127.0.0.1,inventario').split(',')
-    if host
-]
+ALLOWED_HOSTS = lista_env('ALLOWED_HOSTS', 'localhost,127.0.0.1,inventario')
+
+CSRF_TRUSTED_ORIGINS = lista_env('CSRF_TRUSTED_ORIGINS')
+
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
 INTERNAL_API_KEY = os.environ.get('INTERNAL_API_KEY', '')
-USUARIOS_URL = os.environ.get('USUARIOS_URL', 'http://localhost:8001')
-TIEMPO_ESPERA_SERVICIOS = 5
+USUARIOS_URL = os.environ.get('USUARIOS_URL', 'http://localhost:8001').rstrip('/')
+TIEMPO_ESPERA_SERVICIOS = int(os.environ.get('TIEMPO_ESPERA_SERVICIOS', '10'))
 
 INSTALLED_APPS = [
     'rest_framework',
@@ -48,6 +57,7 @@ TEMPLATES = [
         },
     },
 ]
+
 WSGI_APPLICATION = 'config.wsgi.application'
 
 DATABASES = {
@@ -58,6 +68,9 @@ DATABASES = {
         'PASSWORD': os.environ['DB_PASSWORD'],
         'HOST': os.environ.get('DB_HOST', 'localhost'),
         'PORT': os.environ.get('DB_PORT', '5432'),
+        'OPTIONS': {
+            'sslmode': os.environ.get('DB_SSLMODE', 'prefer'),
+        },
     }
 }
 
@@ -97,6 +110,4 @@ SPECTACULAR_SETTINGS = {
     },
 }
 
-CORS_ALLOWED_ORIGINS = [
-    origin for origin in os.environ.get('CORS_ALLOWED_ORIGINS', '').split(',') if origin
-]
+CORS_ALLOWED_ORIGINS = lista_env('CORS_ALLOWED_ORIGINS')
