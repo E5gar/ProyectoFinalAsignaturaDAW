@@ -22,6 +22,9 @@ class SaludView(APIView):
     def get(self, request):
         return Response({'estado': 'ok'})
 
+    def head(self, request):
+        return Response()
+
 
 class LoginView(APIView):
     authentication_classes = []

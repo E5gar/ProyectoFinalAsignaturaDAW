@@ -72,6 +72,9 @@ class SaludView(APIView):
     def get(self, request):
         return Response({'estado': 'ok'})
 
+    def head(self, request):
+        return Response()
+
 
 class VehiculoView(APIView):
     permission_classes = [AdminORecepcion]
