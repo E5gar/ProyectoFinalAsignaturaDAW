@@ -1,8 +1,27 @@
 from django.urls import path
+from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
+from rest_framework.permissions import AllowAny
 
 from . import views
+from . import esquemas  # noqa: F401
 
 urlpatterns = [
+    path(
+        'repuestos/schema/',
+        SpectacularAPIView.as_view(
+            authentication_classes=[], permission_classes=[AllowAny]
+        ),
+        name='schema-inventario',
+    ),
+    path(
+        'repuestos/docs/',
+        SpectacularSwaggerView.as_view(
+            url_name='schema-inventario',
+            authentication_classes=[],
+            permission_classes=[AllowAny],
+        ),
+        name='docs-inventario',
+    ),
     path('repuestos/', views.RepuestosView.as_view(), name='repuestos'),
     path(
         'repuestos/<int:repuesto_id>/',
