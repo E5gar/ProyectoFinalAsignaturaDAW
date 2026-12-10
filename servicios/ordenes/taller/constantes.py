@@ -113,19 +113,6 @@ ACTORES = [
     (ACTOR_CLIENTE, 'Cliente'),
 ]
 
-MOVIMIENTO_INGRESO = 'ingreso'
-MOVIMIENTO_SALIDA = 'salida'
-MOVIMIENTO_DEVOLUCION = 'devolucion'
-MOVIMIENTO_MERMA = 'merma'
-
-TIPOS_MOVIMIENTO = [
-    (MOVIMIENTO_INGRESO, 'Ingreso'),
-    (MOVIMIENTO_SALIDA, 'Salida'),
-    (MOVIMIENTO_DEVOLUCION, 'Devolución'),
-    (MOVIMIENTO_MERMA, 'Merma'),
-]
-
-
 CAMPOS_EDITABLES_RECEPCION = (
     'mecanico_id',
     'bahia_id',

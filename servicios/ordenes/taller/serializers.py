@@ -12,15 +12,9 @@ from .models import (
     Mecanico,
     Orden,
     OrdenRepuesto,
-    Repuesto,
     ServicioCatalogo,
     Vehiculo,
 )
-
-
-class LoginSerializer(serializers.Serializer):
-    usuario = serializers.CharField()
-    clave = serializers.CharField(write_only=True, trim_whitespace=False)
 
 
 class ClienteEntradaSerializer(serializers.Serializer):
@@ -260,12 +254,6 @@ class OrdenDetalleSerializer(serializers.ModelSerializer):
         }
 
 
-class RepuestoCatalogoSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Repuesto
-        fields = ['id', 'codigo', 'nombre', 'precio', 'stock', 'stock_minimo']
-
-
 class ServicioCatalogoSerializer(serializers.ModelSerializer):
     class Meta:
         model = ServicioCatalogo
@@ -486,38 +474,6 @@ class IndicadoresFiltroSerializer(serializers.Serializer):
         return datos
 
 
-class RepuestoAdminSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Repuesto
-        fields = ['id', 'codigo', 'nombre', 'precio', 'stock', 'stock_minimo', 'activo']
-
-
-class RepuestoCrearSerializer(serializers.Serializer):
-    codigo = serializers.CharField(max_length=40)
-    nombre = serializers.CharField(max_length=120)
-    precio = serializers.DecimalField(
-        max_digits=10, decimal_places=2, min_value=Decimal('0')
-    )
-    stock = serializers.IntegerField(min_value=0, default=0)
-    stock_minimo = serializers.IntegerField(min_value=0, default=0)
-    activo = serializers.BooleanField(default=True)
-
-
-class RepuestoActualizarSerializer(serializers.Serializer):
-    codigo = serializers.CharField(max_length=40, required=False)
-    nombre = serializers.CharField(max_length=120, required=False)
-    precio = serializers.DecimalField(
-        max_digits=10, decimal_places=2, min_value=Decimal('0'), required=False
-    )
-    stock_minimo = serializers.IntegerField(min_value=0, required=False)
-    activo = serializers.BooleanField(required=False)
-
-
-class IngresoStockSerializer(serializers.Serializer):
-    cantidad = serializers.IntegerField(min_value=1)
-    motivo = serializers.CharField(max_length=500, allow_blank=True, default='')
-
-
 class MecanicoAdminSerializer(serializers.ModelSerializer):
     usuario_id = serializers.IntegerField(read_only=True)
     usuario = serializers.SerializerMethodField()
@@ -527,7 +483,7 @@ class MecanicoAdminSerializer(serializers.ModelSerializer):
         fields = ['id', 'nombre', 'usuario_id', 'usuario', 'activo']
 
     def get_usuario(self, mecanico):
-        return mecanico.usuario.username if mecanico.usuario else None
+        return mecanico.usuario_nombre or None
 
 
 class MecanicoCrearSerializer(serializers.Serializer):

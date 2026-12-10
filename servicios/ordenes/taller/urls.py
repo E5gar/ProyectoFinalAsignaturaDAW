@@ -3,7 +3,6 @@ from django.urls import path
 from . import views
 
 urlpatterns = [
-    path('auth/login/', views.LoginView.as_view(), name='login'),
     path('vehiculos/<str:placa>/', views.VehiculoView.as_view(), name='vehiculo'),
     path(
         'vehiculos/<str:placa>/historial/',
@@ -98,17 +97,6 @@ urlpatterns = [
     ),
     path('indicadores/', views.IndicadoresView.as_view(), name='indicadores'),
     path('alertas/', views.AlertasView.as_view(), name='alertas'),
-    path('repuestos/', views.RepuestosView.as_view(), name='repuestos'),
-    path(
-        'repuestos/<int:repuesto_id>/',
-        views.RepuestoDetalleView.as_view(),
-        name='repuesto-detalle',
-    ),
-    path(
-        'repuestos/<int:repuesto_id>/ingreso/',
-        views.RepuestoIngresoView.as_view(),
-        name='repuesto-ingreso',
-    ),
     path('mecanicos/', views.MecanicosView.as_view(), name='mecanicos'),
     path(
         'mecanicos/<int:mecanico_id>/',

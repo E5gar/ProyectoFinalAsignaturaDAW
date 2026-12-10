@@ -1,7 +1,6 @@
 import secrets
 from decimal import Decimal
 
-from django.conf import settings
 from django.db import models
 from django.db.models import Q
 from django.utils import timezone
@@ -33,13 +32,8 @@ class Vehiculo(models.Model):
 
 class Mecanico(models.Model):
     nombre = models.CharField(max_length=120)
-    usuario = models.OneToOneField(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name='mecanico',
-    )
+    usuario_id = models.PositiveIntegerField(null=True, blank=True, unique=True)
+    usuario_nombre = models.CharField(max_length=150, blank=True)
     activo = models.BooleanField(default=True)
 
     def __str__(self):
@@ -52,25 +46,6 @@ class Bahia(models.Model):
 
     def __str__(self):
         return self.nombre
-
-
-class Repuesto(models.Model):
-    codigo = models.CharField(max_length=40, unique=True)
-    nombre = models.CharField(max_length=120)
-    precio = models.DecimalField(max_digits=10, decimal_places=2)
-    stock = models.PositiveIntegerField(default=0)
-    stock_minimo = models.PositiveIntegerField(default=0)
-    activo = models.BooleanField(default=True)
-
-    class Meta:
-        constraints = [
-            models.CheckConstraint(
-                condition=Q(precio__gte=0), name='repuesto_precio_no_negativo'
-            ),
-        ]
-
-    def __str__(self):
-        return f'{self.codigo} - {self.nombre}'
 
 
 class ServicioCatalogo(models.Model):
@@ -189,13 +164,7 @@ class OrdenRepuesto(models.Model):
     orden = models.ForeignKey(
         Orden, on_delete=models.CASCADE, related_name='repuestos'
     )
-    repuesto = models.ForeignKey(
-        Repuesto,
-        on_delete=models.PROTECT,
-        null=True,
-        blank=True,
-        related_name='lineas_orden',
-    )
+    repuesto_id = models.PositiveIntegerField(null=True, blank=True)
     descripcion = models.CharField(max_length=200)
     cantidad = models.PositiveIntegerField(default=1)
     precio = models.DecimalField(max_digits=10, decimal_places=2)
@@ -269,13 +238,7 @@ class HistorialEstado(models.Model):
         max_length=30, choices=constantes.ESTADOS, blank=True
     )
     estado_nuevo = models.CharField(max_length=30, choices=constantes.ESTADOS)
-    usuario = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name='+',
-    )
+    usuario_id = models.PositiveIntegerField(null=True, blank=True)
     actor = models.CharField(
         max_length=10,
         choices=constantes.ACTORES,
@@ -291,50 +254,8 @@ class HistorialEstado(models.Model):
         return f'{self.orden_id}: {self.estado_nuevo}'
 
 
-class MovimientoStock(models.Model):
-    repuesto = models.ForeignKey(
-        Repuesto, on_delete=models.PROTECT, related_name='movimientos'
-    )
-    orden = models.ForeignKey(
-        Orden,
-        on_delete=models.PROTECT,
-        null=True,
-        blank=True,
-        related_name='movimientos_stock',
-    )
-    tipo = models.CharField(max_length=12, choices=constantes.TIPOS_MOVIMIENTO)
-    cantidad = models.PositiveIntegerField()
-    motivo = models.TextField(blank=True)
-    usuario = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name='+',
-    )
-    fecha = models.DateTimeField(default=timezone.now)
-
-    class Meta:
-        ordering = ['-fecha', '-id']
-        constraints = [
-            models.CheckConstraint(
-                condition=Q(cantidad__gte=1),
-                name='movimiento_stock_cantidad_minima',
-            ),
-        ]
-
-    def __str__(self):
-        return f'{self.tipo} {self.cantidad} {self.repuesto_id}'
-
-
 class Auditoria(models.Model):
-    usuario = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name='+',
-    )
+    usuario_id = models.PositiveIntegerField(null=True, blank=True)
     accion = models.CharField(max_length=60)
     detalle = models.TextField(blank=True)
     fecha = models.DateTimeField(default=timezone.now)

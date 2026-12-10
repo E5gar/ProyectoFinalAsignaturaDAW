@@ -11,7 +11,6 @@ from rest_framework.exceptions import (
     ValidationError,
 )
 from rest_framework.response import Response
-from rest_framework.views import exception_handler as manejador_de_drf
 
 
 class ErrorNegocio(APIException):
@@ -215,9 +214,16 @@ def manejador_excepciones(exc, contexto):
     if isinstance(exc, ErrorNegocio):
         cuerpo = construir_respuesta(exc.codigo, exc.mensaje, exc.detalle)
         return Response(cuerpo, status=exc.status_code)
+    from rest_framework.views import exception_handler as manejador_de_drf
     respuesta = manejador_de_drf(exc, contexto)
     if respuesta is None:
         return None
     codigo, mensaje, detalle = _traducir(exc, respuesta)
     respuesta.data = construir_respuesta(codigo, mensaje, detalle)
     return respuesta
+
+
+class ServicioNoDisponible(ErrorNegocio):
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    codigo = 'SERVICIO_NO_DISPONIBLE'
+    mensaje = 'Un servicio interno no responde. Inténtalo de nuevo en unos minutos.'

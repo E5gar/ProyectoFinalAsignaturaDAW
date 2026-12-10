@@ -2,12 +2,11 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.conf import settings
-from django.contrib.auth.models import Group, User
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
 
-from taller import constantes
+from taller import clientes, constantes
 from taller.models import (
     Auditoria,
     Bahia,
@@ -15,39 +14,17 @@ from taller.models import (
     HistorialEstado,
     ManoObra,
     Mecanico,
-    MovimientoStock,
     Orden,
     OrdenRepuesto,
-    Repuesto,
     ServicioCatalogo,
     Vehiculo,
 )
-
 PERSONAL = constantes.ACTOR_PERSONAL
 CLIENTE = constantes.ACTOR_CLIENTE
-
-USUARIOS = [
-    ('admin_demo', constantes.ROL_ADMIN, 'Rosa', 'Vargas'),
-    ('recepcion_demo', constantes.ROL_RECEPCION, 'Diana', 'Salazar'),
-    ('mecanico_demo', constantes.ROL_MECANICO, 'Carlos', 'Ramos'),
-]
 
 MECANICOS = ['Carlos Ramos', 'Ana Torres', 'Luis Pérez']
 
 BAHIAS = ['Bahía 1', 'Bahía 2', 'Bahía 3']
-
-REPUESTOS = [
-    ('FIL-001', 'Filtro de aceite', '35.00', 20, 5),
-    ('FIL-002', 'Filtro de aire', '45.00', 15, 5),
-    ('ACE-001', 'Aceite 10W-40 por galón', '120.00', 12, 4),
-    ('PAS-001', 'Pastillas de freno delanteras', '150.00', 8, 3),
-    ('DIS-001', 'Disco de freno', '220.00', 4, 2),
-    ('BUJ-001', 'Bujía', '25.00', 30, 10),
-    ('BAT-001', 'Batería 12 V', '450.00', 3, 2),
-    ('REF-001', 'Refrigerante por galón', '60.00', 10, 3),
-    ('COR-001', 'Correa de distribución', '280.00', 0, 2),
-    ('AMO-001', 'Amortiguador delantero', '320.00', 6, 2),
-]
 
 SERVICIOS = [
     ('Cambio de aceite', '40.00', 30),
@@ -198,31 +175,24 @@ ORDENES = [
 
 
 class Command(BaseCommand):
-    help = 'Borra los datos del taller y carga datos de demostración.'
-
-    def add_arguments(self, parser):
-        parser.add_argument('--clave', default='demo-taller-2026')
+    help = 'Borra los datos de órdenes del taller y carga datos de demostración.'
 
     def handle(self, *args, **opciones):
         if not settings.DEBUG:
             raise CommandError(
-                'Este comando borra los datos del taller y solo se ejecuta con DEBUG activo.'
+                'Este comando borra los datos de órdenes y solo se ejecuta con DEBUG activo.'
             )
+        repuestos = {repuesto['codigo']: repuesto for repuesto in clientes.listar_repuestos()}
+        if not repuestos:
+            raise CommandError(
+                'Carga primero los repuestos con cargar_demo del servicio de inventario.'
+            )
+        cuenta_mecanico = clientes.buscar_usuario('mecanico_demo')
+        cuenta_recepcion = clientes.buscar_usuario('recepcion_demo')
         with transaction.atomic():
             self.limpiar()
-            usuarios = self.crear_usuarios(opciones['clave'])
-            mecanicos = self.crear_mecanicos(usuarios['mecanico_demo'])
+            mecanicos = self.crear_mecanicos(cuenta_mecanico)
             bahias = {nombre: Bahia.objects.create(nombre=nombre) for nombre in BAHIAS}
-            repuestos = {
-                codigo: Repuesto.objects.create(
-                    codigo=codigo,
-                    nombre=nombre,
-                    precio=Decimal(precio),
-                    stock=stock,
-                    stock_minimo=minimo,
-                )
-                for codigo, nombre, precio, stock, minimo in REPUESTOS
-            }
             servicios = {
                 nombre: ServicioCatalogo.objects.create(
                     nombre=nombre,
@@ -232,7 +202,7 @@ class Command(BaseCommand):
                 for nombre, precio, minutos in SERVICIOS
             }
             catalogos = {
-                'usuario': usuarios['recepcion_demo'],
+                'usuario_id': cuenta_recepcion['id'] if cuenta_recepcion else None,
                 'mecanicos': mecanicos,
                 'bahias': bahias,
                 'repuestos': repuestos,
@@ -240,42 +210,27 @@ class Command(BaseCommand):
             }
             ahora = timezone.now()
             ordenes = [self.crear_orden(datos, ahora, catalogos) for datos in ORDENES]
-        self.mostrar_resumen(ordenes, opciones['clave'])
+        self.mostrar_resumen(ordenes)
 
     def limpiar(self):
-        MovimientoStock.objects.all().delete()
         Auditoria.objects.all().delete()
         Orden.objects.all().delete()
         Vehiculo.objects.all().delete()
         Cliente.objects.all().delete()
         Mecanico.objects.all().delete()
         Bahia.objects.all().delete()
-        Repuesto.objects.all().delete()
         ServicioCatalogo.objects.all().delete()
-        User.objects.filter(username__in=[u[0] for u in USUARIOS]).delete()
 
-    def crear_usuarios(self, clave):
-        usuarios = {}
-        for nombre, rol, primero, apellido in USUARIOS:
-            usuario = User.objects.create_user(
-                username=nombre,
-                password=clave,
-                first_name=primero,
-                last_name=apellido,
-            )
-            usuario.groups.add(Group.objects.get(name=rol))
-            usuarios[nombre] = usuario
-        return usuarios
-
-    def crear_mecanicos(self, usuario_mecanico):
+    def crear_mecanicos(self, cuenta_mecanico):
         mecanicos = {}
         for posicion, nombre in enumerate(MECANICOS):
+            asociado = cuenta_mecanico if posicion == 0 else None
             mecanicos[nombre] = Mecanico.objects.create(
                 nombre=nombre,
-                usuario=usuario_mecanico if posicion == 0 else None,
+                usuario_id=asociado['id'] if asociado else None,
+                usuario_nombre=asociado['username'] if asociado else '',
             )
         return mecanicos
-
     def crear_orden(self, datos, ahora, catalogos):
         ingreso = ahora - timedelta(hours=datos['hace_horas'])
         momentos = {}
@@ -336,34 +291,24 @@ class Command(BaseCommand):
                 orden=orden,
                 estado_anterior=anterior,
                 estado_nuevo=estado,
-                usuario=catalogos['usuario'] if actor == PERSONAL else None,
+                usuario_id=catalogos['usuario_id'] if actor == PERSONAL else None,
                 actor=actor,
                 fecha=ingreso + timedelta(hours=horas),
             )
             anterior = estado
         decision = datos.get('decision', constantes.DECISION_PENDIENTE)
         descontado = datos.get('descontado', False)
-        reserva = momentos.get(constantes.APROBADO, ingreso)
         for codigo, cantidad in datos.get('repuestos', []):
             repuesto = catalogos['repuestos'][codigo]
             OrdenRepuesto.objects.create(
                 orden=orden,
-                repuesto=repuesto,
-                descripcion=repuesto.nombre,
+                repuesto_id=repuesto['id'],
+                descripcion=repuesto['nombre'],
                 cantidad=cantidad,
-                precio=repuesto.precio,
+                precio=Decimal(repuesto['precio']),
                 decision=decision,
                 stock_descontado=descontado,
             )
-            if descontado:
-                MovimientoStock.objects.create(
-                    repuesto=repuesto,
-                    orden=orden,
-                    tipo=constantes.MOVIMIENTO_SALIDA,
-                    cantidad=cantidad,
-                    motivo='Reserva para la orden',
-                    fecha=reserva,
-                )
         for nombre_servicio in datos.get('mano_obra', []):
             servicio = catalogos['servicios'][nombre_servicio]
             ManoObra.objects.create(
@@ -375,10 +320,8 @@ class Command(BaseCommand):
             )
         return orden
 
-    def mostrar_resumen(self, ordenes, clave):
+    def mostrar_resumen(self, ordenes):
         self.stdout.write(self.style.SUCCESS('Datos de demostración cargados.'))
-        nombres = ', '.join(usuario[0] for usuario in USUARIOS)
-        self.stdout.write(f'Usuarios: {nombres}. Clave: {clave}')
         digitos = constantes.DIGITOS_CODIGO_CELULAR
         for orden in ordenes:
             codigo = orden.cliente.telefono[-digitos:]

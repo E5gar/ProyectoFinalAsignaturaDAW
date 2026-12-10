@@ -1,16 +1,15 @@
 import hmac
+import logging
 import math
 import re
 from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
-from django.contrib.auth import authenticate, get_user_model
 from django.db import IntegrityError, transaction
-from django.db.models import F, Max, Q
+from django.db.models import Max, Q
 from django.utils import timezone
-from rest_framework.authtoken.models import Token
 
-from . import constantes
+from . import clientes, constantes
 from .excepciones import (
     BahiaOcupada,
     CodigoIncorrecto,
@@ -18,14 +17,14 @@ from .excepciones import (
     DatosInvalidos,
     DemasiadosIntentos,
     EnlaceVencido,
+    ErrorNegocio,
     FaltaAsignacion,
     KilometrajeMenor,
-    NoAutenticado,
     NoEncontrado,
-    PlacaDuplicada,
     OrdenAbierta,
     OrdenCerrada,
     OrdenNoEditable,
+    PlacaDuplicada,
     PresupuestoVacio,
     PresupuestoVencido,
     RepuestosSinReservar,
@@ -42,13 +41,13 @@ from .models import (
     HistorialEstado,
     ManoObra,
     Mecanico,
-    MovimientoStock,
     Orden,
     OrdenRepuesto,
-    Repuesto,
     ServicioCatalogo,
     Vehiculo,
 )
+
+logger = logging.getLogger(__name__)
 
 CENTAVOS = Decimal('0.01')
 SEMAFORO_VERDE = 'verde'
@@ -57,29 +56,11 @@ SEMAFORO_ROJO = 'rojo'
 
 
 def obtener_rol(usuario):
-    nombres = set(usuario.groups.values_list('name', flat=True))
-    for rol in constantes.ROLES:
-        if rol in nombres:
-            return rol
-    if usuario.is_superuser:
-        return constantes.ROL_ADMIN
-    return None
+    return getattr(usuario, 'rol', None)
 
 
-def iniciar_sesion(usuario, clave):
-    cuenta = authenticate(username=usuario, password=clave)
-    if cuenta is None:
-        raise NoAutenticado('Usuario o contraseña incorrectos.')
-    rol = obtener_rol(cuenta)
-    if rol is None:
-        raise SinPermiso('Tu usuario no tiene un rol asignado en el taller.')
-    token, _ = Token.objects.get_or_create(user=cuenta)
-    return {
-        'token': token.key,
-        'rol': rol,
-        'usuario': cuenta.get_username(),
-        'nombre': cuenta.get_full_name() or cuenta.get_username(),
-    }
+def _usuario_id(usuario):
+    return getattr(usuario, 'id', None)
 
 
 def normalizar_placa(placa):
@@ -135,7 +116,7 @@ def listar_ordenes(estado=None, buscar=None, mecanico_usuario=None):
         'vehiculo', 'cliente', 'mecanico', 'bahia'
     )
     if mecanico_usuario is not None:
-        consulta = consulta.filter(mecanico__usuario=mecanico_usuario)
+        consulta = consulta.filter(mecanico__usuario_id=mecanico_usuario.id)
     if estado:
         estados = [e.strip().upper() for e in estado.split(',') if e.strip()]
         validos = dict(constantes.ESTADOS)
@@ -237,7 +218,7 @@ def _registrar_orden(placa, datos, clave, usuario):
         orden=orden,
         estado_anterior='',
         estado_nuevo=constantes.RECIBIDO,
-        usuario=usuario,
+        usuario_id=_usuario_id(usuario),
         actor=constantes.ACTOR_PERSONAL,
     )
     return orden
@@ -390,7 +371,7 @@ def _registrar_cambio_de_estado(orden, nuevo, usuario, actor, motivo=''):
         orden=orden,
         estado_anterior=anterior,
         estado_nuevo=nuevo,
-        usuario=usuario,
+        usuario_id=_usuario_id(usuario),
         actor=actor,
         motivo=motivo,
     )
@@ -420,13 +401,24 @@ def _comprobar_bahia_libre(orden, bahia):
         )
 
 
+def _lineas_pendientes(orden):
+    return list(
+        orden.repuestos.filter(
+            decision=constantes.DECISION_APROBADO,
+            aporta_cliente=False,
+            repuesto_id__isnull=False,
+            stock_descontado=False,
+        )
+    )
+
+
 def _comprobar_para_reparar(orden):
     if orden.mecanico_id is None or orden.bahia_id is None:
         raise FaltaAsignacion()
     sin_reservar = orden.repuestos.filter(
         decision=constantes.DECISION_APROBADO,
         aporta_cliente=False,
-        repuesto__isnull=False,
+        repuesto_id__isnull=False,
         stock_descontado=False,
     )
     if sin_reservar.exists():
@@ -508,7 +500,7 @@ def actualizar_orden(orden_id, datos, usuario=None):
                     orden=orden,
                     estado_anterior=orden.estado,
                     estado_nuevo=orden.estado,
-                    usuario=usuario,
+                    usuario_id=_usuario_id(usuario),
                     actor=constantes.ACTOR_PERSONAL,
                     motivo=(
                         f'Reasignación de mecánico: '
@@ -534,9 +526,10 @@ def _buscar_repuesto(repuesto_id):
         raise DatosInvalidos(
             'Elige un repuesto del catálogo o indica que lo aporta el cliente.'
         )
-    repuesto = Repuesto.objects.filter(pk=repuesto_id, activo=True).first()
-    if repuesto is None:
+    repuesto = clientes.obtener_repuesto(repuesto_id)
+    if repuesto is None or not repuesto['activo']:
         raise DatosInvalidos('El repuesto indicado no existe o está inactivo.')
+    repuesto['precio'] = Decimal(str(repuesto['precio']))
     return repuesto
 
 
@@ -544,18 +537,27 @@ def agregar_repuesto(orden_id, datos):
     cantidad = datos['cantidad']
     descuento = datos['descuento']
     descripcion = (datos.get('descripcion') or '').strip()
+    aporta_cliente = datos['aporta_cliente']
+    repuesto = None
+    if aporta_cliente:
+        if not descripcion:
+            raise DatosInvalidos('Describe el repuesto que trae el cliente.')
+        if descuento > 0:
+            raise DatosInvalidos(
+                'Un repuesto que aporta el cliente no admite descuento.'
+            )
+    else:
+        repuesto = _buscar_repuesto(datos.get('repuesto_id'))
+        if descuento > repuesto['precio'] * cantidad:
+            raise DatosInvalidos(
+                'El descuento no puede superar el monto de la línea.'
+            )
     with transaction.atomic():
         orden = _orden_editable(orden_id)
-        if datos['aporta_cliente']:
-            if not descripcion:
-                raise DatosInvalidos('Describe el repuesto que trae el cliente.')
-            if descuento > 0:
-                raise DatosInvalidos(
-                    'Un repuesto que aporta el cliente no admite descuento.'
-                )
+        if aporta_cliente:
             OrdenRepuesto.objects.create(
                 orden=orden,
-                repuesto=None,
+                repuesto_id=None,
                 descripcion=descripcion,
                 cantidad=cantidad,
                 precio=Decimal('0.00'),
@@ -564,17 +566,12 @@ def agregar_repuesto(orden_id, datos):
                 decision=constantes.DECISION_APROBADO,
             )
         else:
-            repuesto = _buscar_repuesto(datos.get('repuesto_id'))
-            if descuento > repuesto.precio * cantidad:
-                raise DatosInvalidos(
-                    'El descuento no puede superar el monto de la línea.'
-                )
             OrdenRepuesto.objects.create(
                 orden=orden,
-                repuesto=repuesto,
-                descripcion=descripcion or repuesto.nombre,
+                repuesto_id=repuesto['id'],
+                descripcion=descripcion or repuesto['nombre'],
                 cantidad=cantidad,
-                precio=repuesto.precio,
+                precio=repuesto['precio'],
                 descuento=descuento,
                 decision=constantes.DECISION_PENDIENTE,
             )
@@ -743,51 +740,42 @@ def _registrar_fallo_de_codigo(orden, ahora):
     )
 
 
-def _evaluar_stock(lineas):
-    pedidos = {}
-    for linea in lineas:
-        pedidos[linea.repuesto_id] = pedidos.get(linea.repuesto_id, 0) + linea.cantidad
-    bloqueados = {
-        repuesto.pk: repuesto
-        for repuesto in Repuesto.objects.select_for_update()
-        .filter(pk__in=list(pedidos))
-        .order_by('pk')
-    }
-    faltantes = []
-    for repuesto_id, cantidad in pedidos.items():
-        repuesto = bloqueados[repuesto_id]
-        if repuesto.stock < cantidad:
-            faltantes.append(
-                {
-                    'repuesto_id': repuesto_id,
-                    'nombre': repuesto.nombre,
-                    'necesario': cantidad,
-                    'disponible': repuesto.stock,
-                }
-            )
-    return bloqueados, pedidos, faltantes
+def _lineas_de_stock(lineas):
+    return [
+        {'repuesto_id': linea.repuesto_id, 'cantidad': linea.cantidad}
+        for linea in lineas
+    ]
 
 
-def _descontar_stock(orden, lineas, bloqueados, pedidos, usuario):
-    for repuesto_id, cantidad in pedidos.items():
-        repuesto = bloqueados[repuesto_id]
-        repuesto.stock -= cantidad
-        repuesto.save(update_fields=['stock'])
+def _reservar(orden, lineas, usuario, reservas):
+    if not lineas:
+        return []
+    detalle = _lineas_de_stock(lineas)
+    resultado = clientes.reservar_stock(orden.pk, detalle, _usuario_id(usuario))
+    if not resultado['reservado']:
+        return resultado['faltantes']
+    reservas.append((orden.pk, detalle))
     for linea in lineas:
-        MovimientoStock.objects.create(
-            repuesto_id=linea.repuesto_id,
-            orden=orden,
-            tipo=constantes.MOVIMIENTO_SALIDA,
-            cantidad=linea.cantidad,
-            motivo='Reserva para la orden',
-            usuario=usuario,
-        )
         linea.stock_descontado = True
         linea.save(update_fields=['stock_descontado'])
+    return []
 
 
-def _aplicar_decision(orden, decisiones):
-    repuestos = list(orden.repuestos.select_related('repuesto'))
+def _compensar(reservas, usuario):
+    for orden_id, detalle in reservas:
+        try:
+            clientes.devolver_stock(
+                orden_id,
+                detalle,
+                'Reversa por un error al registrar la reserva',
+                _usuario_id(usuario),
+            )
+        except ErrorNegocio:
+            logger.exception('No se pudo revertir la reserva de la orden %s', orden_id)
+
+
+def _aplicar_decision(orden, decisiones, reservas):
+    repuestos = list(orden.repuestos.all())
     trabajos = list(orden.mano_obra.all())
     lineas = {('repuesto', r.pk): r for r in repuestos}
     lineas.update({('mano_obra', t.pk): t for t in trabajos})
@@ -840,100 +828,79 @@ def _aplicar_decision(orden, decisiones):
         and r.repuesto_id is not None
         and not r.stock_descontado
     ]
-    bloqueados, pedidos, faltantes = _evaluar_stock(pendientes)
-    if faltantes:
-        nuevo = constantes.ESPERANDO_REPUESTO
-    else:
-        _descontar_stock(orden, pendientes, bloqueados, pedidos, None)
-        nuevo = constantes.APROBADO
+    faltantes = _reservar(orden, pendientes, None, reservas)
+    nuevo = constantes.ESPERANDO_REPUESTO if faltantes else constantes.APROBADO
     _registrar_cambio_de_estado(orden, nuevo, None, constantes.ACTOR_CLIENTE)
 
 
 def decidir_presupuesto(token, codigo, decisiones):
     ahora = timezone.now()
     error = None
-    with transaction.atomic():
-        orden = _bloquear_por_token(token)
-        _comprobar_enlace_vigente(orden, ahora)
-        if orden.estado != constantes.PRESUPUESTADO:
-            if _ya_decidio_el_cliente(orden):
-                return orden
-            raise TransicionInvalida('Esta orden no está esperando tu respuesta.')
-        if orden.presupuesto_vence_en is not None and ahora > orden.presupuesto_vence_en:
-            raise PresupuestoVencido()
-        if orden.bloqueado_hasta is not None and ahora < orden.bloqueado_hasta:
-            raise _error_de_bloqueo(orden, ahora)
-        if not _codigo_correcto(orden, codigo):
-            error = _registrar_fallo_de_codigo(orden, ahora)
-        else:
-            _aplicar_decision(orden, decisiones)
+    reservas = []
+    try:
+        with transaction.atomic():
+            orden = _bloquear_por_token(token)
+            _comprobar_enlace_vigente(orden, ahora)
+            if orden.estado != constantes.PRESUPUESTADO:
+                if _ya_decidio_el_cliente(orden):
+                    return orden
+                raise TransicionInvalida('Esta orden no está esperando tu respuesta.')
+            if orden.presupuesto_vence_en is not None and ahora > orden.presupuesto_vence_en:
+                raise PresupuestoVencido()
+            if orden.bloqueado_hasta is not None and ahora < orden.bloqueado_hasta:
+                raise _error_de_bloqueo(orden, ahora)
+            if not _codigo_correcto(orden, codigo):
+                error = _registrar_fallo_de_codigo(orden, ahora)
+            else:
+                _aplicar_decision(orden, decisiones, reservas)
+    except Exception:
+        _compensar(reservas, None)
+        raise
     if error is not None:
         raise error
     return orden
 
 
 def reservar_orden(orden_id, usuario):
-    with transaction.atomic():
-        orden = _bloquear_orden(orden_id)
-        if orden.estado != constantes.ESPERANDO_REPUESTO:
-            raise TransicionInvalida(
-                'Solo se reintenta la reserva en órdenes que esperan repuesto.'
+    reservas = []
+    try:
+        with transaction.atomic():
+            orden = _bloquear_orden(orden_id)
+            if orden.estado != constantes.ESPERANDO_REPUESTO:
+                raise TransicionInvalida(
+                    'Solo se reintenta la reserva en órdenes que esperan repuesto.'
+                )
+            faltantes = _reservar(orden, _lineas_pendientes(orden), usuario, reservas)
+            if faltantes:
+                detalle_texto = ', '.join(
+                    f'{f["nombre"]} (necesitas {f["necesario"]}, hay {f["disponible"]})'
+                    for f in faltantes
+                )
+                raise SinStock(
+                    f'Todavía no hay stock suficiente: {detalle_texto}.',
+                    {'faltantes': faltantes},
+                )
+            _registrar_cambio_de_estado(
+                orden, constantes.APROBADO, usuario, constantes.ACTOR_PERSONAL
             )
-        pendientes = list(
-            orden.repuestos.select_related('repuesto').filter(
-                decision=constantes.DECISION_APROBADO,
-                aporta_cliente=False,
-                repuesto__isnull=False,
-                stock_descontado=False,
-            )
-        )
-        bloqueados, pedidos, faltantes = _evaluar_stock(pendientes)
-        if faltantes:
-            detalle_texto = ', '.join(
-                f'{f["nombre"]} (necesitas {f["necesario"]}, hay {f["disponible"]})'
-                for f in faltantes
-            )
-            raise SinStock(
-                f'Todavía no hay stock suficiente: {detalle_texto}.',
-                {'faltantes': faltantes},
-            )
-        _descontar_stock(orden, pendientes, bloqueados, pedidos, usuario)
-        _registrar_cambio_de_estado(
-            orden, constantes.APROBADO, usuario, constantes.ACTOR_PERSONAL
-        )
+    except Exception:
+        _compensar(reservas, usuario)
+        raise
     return orden
 
 
 def _devolver_stock(orden, motivo, usuario):
     lineas = list(
-        orden.repuestos.filter(stock_descontado=True, repuesto__isnull=False)
+        orden.repuestos.filter(stock_descontado=True, repuesto_id__isnull=False)
     )
     if not lineas:
         return
-    pedidos = {}
     for linea in lineas:
-        pedidos[linea.repuesto_id] = pedidos.get(linea.repuesto_id, 0) + linea.cantidad
-    bloqueados = {
-        repuesto.pk: repuesto
-        for repuesto in Repuesto.objects.select_for_update()
-        .filter(pk__in=list(pedidos))
-        .order_by('pk')
-    }
-    for repuesto_id, cantidad in pedidos.items():
-        repuesto = bloqueados[repuesto_id]
-        repuesto.stock += cantidad
-        repuesto.save(update_fields=['stock'])
-    for linea in lineas:
-        MovimientoStock.objects.create(
-            repuesto_id=linea.repuesto_id,
-            orden=orden,
-            tipo=constantes.MOVIMIENTO_DEVOLUCION,
-            cantidad=linea.cantidad,
-            motivo=motivo,
-            usuario=usuario,
-        )
         linea.stock_descontado = False
         linea.save(update_fields=['stock_descontado'])
+    clientes.devolver_stock(
+        orden.pk, _lineas_de_stock(lineas), motivo, _usuario_id(usuario)
+    )
 
 
 def entregar_orden(orden_id, nombre, dni, usuario, version=None):
@@ -989,7 +956,6 @@ def anular_orden(orden_id, motivo, usuario, version=None):
             raise TransicionInvalida(
                 f'No se puede anular una orden en {ETIQUETAS_ESTADO[orden.estado]}.'
             )
-        _devolver_stock(orden, f'Anulación de la orden: {motivo}', usuario)
         orden.enlace_expira_en = timezone.now() + timedelta(
             days=constantes.VIGENCIA_ENLACE_DIAS
         )
@@ -997,6 +963,7 @@ def anular_orden(orden_id, motivo, usuario, version=None):
         _registrar_cambio_de_estado(
             orden, constantes.ANULADA, usuario, constantes.ACTOR_PERSONAL, motivo
         )
+        _devolver_stock(orden, f'Anulación de la orden: {motivo}', usuario)
     return orden
 
 
@@ -1099,125 +1066,32 @@ def _exigir_admin_inactivos(usuario, incluir_inactivos):
         raise SinPermiso('Solo el administrador puede ver registros inactivos.')
 
 
-def listar_repuestos(usuario, incluir_inactivos=False):
-    _exigir_admin_inactivos(usuario, incluir_inactivos)
-    consulta = Repuesto.objects.all() if incluir_inactivos else Repuesto.objects.filter(activo=True)
-    return consulta.order_by('nombre')
-
-
-def obtener_repuesto(repuesto_id, usuario):
-    consulta = Repuesto.objects.all()
-    if obtener_rol(usuario) != constantes.ROL_ADMIN:
-        consulta = consulta.filter(activo=True)
-    repuesto = consulta.filter(pk=repuesto_id).first()
-    if repuesto is None:
-        raise NoEncontrado(f'No existe el repuesto {repuesto_id}.')
-    return repuesto
-
-
-def crear_repuesto(datos, usuario):
-    codigo = datos['codigo']
-    if Repuesto.objects.filter(codigo__iexact=codigo).exists():
-        mensaje = 'Ya existe un repuesto con ese código.'
-        raise DatosInvalidos(mensaje, {'campos': {'codigo': [mensaje]}})
-    try:
-        with transaction.atomic():
-            repuesto = Repuesto.objects.create(
-                codigo=codigo,
-                nombre=datos['nombre'],
-                precio=datos['precio'],
-                stock=datos['stock'],
-                stock_minimo=datos['stock_minimo'],
-                activo=datos['activo'],
-            )
-            if repuesto.stock > 0:
-                MovimientoStock.objects.create(
-                    repuesto=repuesto,
-                    orden=None,
-                    tipo=constantes.MOVIMIENTO_INGRESO,
-                    cantidad=repuesto.stock,
-                    motivo='Stock inicial',
-                    usuario=usuario,
-                )
-    except IntegrityError:
-        mensaje = 'Ya existe un repuesto con ese código.'
-        raise DatosInvalidos(mensaje, {'campos': {'codigo': [mensaje]}})
-    return repuesto
-
-
-def actualizar_repuesto(repuesto_id, datos):
-    try:
-        with transaction.atomic():
-            repuesto = Repuesto.objects.select_for_update().filter(pk=repuesto_id).first()
-            if repuesto is None:
-                raise NoEncontrado(f'No existe el repuesto {repuesto_id}.')
-            if 'codigo' in datos:
-                codigo = datos['codigo']
-                if Repuesto.objects.filter(codigo__iexact=codigo).exclude(pk=repuesto.pk).exists():
-                    mensaje = 'Ya existe un repuesto con ese código.'
-                    raise DatosInvalidos(mensaje, {'campos': {'codigo': [mensaje]}})
-                repuesto.codigo = codigo
-            for campo in ('nombre', 'precio', 'stock_minimo', 'activo'):
-                if campo in datos:
-                    setattr(repuesto, campo, datos[campo])
-            repuesto.save()
-    except IntegrityError:
-        mensaje = 'Ya existe un repuesto con ese código.'
-        raise DatosInvalidos(mensaje, {'campos': {'codigo': [mensaje]}})
-    return repuesto
-
-
-def desactivar_repuesto(repuesto_id):
-    return actualizar_repuesto(repuesto_id, {'activo': False})
-
-
-def registrar_ingreso_stock(repuesto_id, cantidad, motivo, usuario):
-    with transaction.atomic():
-        repuesto = Repuesto.objects.select_for_update().filter(pk=repuesto_id).first()
-        if repuesto is None:
-            raise NoEncontrado(f'No existe el repuesto {repuesto_id}.')
-        if not repuesto.activo:
-            raise DatosInvalidos('No se puede ingresar stock a un repuesto inactivo.')
-        repuesto.stock += cantidad
-        repuesto.save(update_fields=['stock'])
-        MovimientoStock.objects.create(
-            repuesto=repuesto,
-            orden=None,
-            tipo=constantes.MOVIMIENTO_INGRESO,
-            cantidad=cantidad,
-            motivo=motivo.strip() or 'Ingreso de stock',
-            usuario=usuario,
-        )
-    return repuesto
-
-
 def _resolver_usuario_mecanico(usuario_id, mecanico_id=None):
     if usuario_id is None:
         return None
-    User = get_user_model()
-    usuario = User.objects.filter(pk=usuario_id).first()
-    if usuario is None:
+    cuenta = clientes.obtener_usuario(usuario_id)
+    if cuenta is None:
         mensaje = 'El usuario indicado no existe.'
         raise DatosInvalidos(mensaje, {'campos': {'usuario_id': [mensaje]}})
-    existe = Mecanico.objects.filter(usuario_id=usuario.pk)
+    existe = Mecanico.objects.filter(usuario_id=cuenta['id'])
     if mecanico_id is not None:
         existe = existe.exclude(pk=mecanico_id)
     if existe.exists():
         mensaje = 'Este usuario ya está asociado a otro mecánico.'
         raise DatosInvalidos(mensaje, {'campos': {'usuario_id': [mensaje]}})
-    return usuario
+    return cuenta
 
 
 def listar_mecanicos(usuario, incluir_inactivos=False):
     _exigir_admin_inactivos(usuario, incluir_inactivos)
-    consulta = Mecanico.objects.select_related('usuario')
+    consulta = Mecanico.objects.all()
     if not incluir_inactivos:
         consulta = consulta.filter(activo=True)
     return consulta.order_by('nombre')
 
 
 def obtener_mecanico(mecanico_id, usuario):
-    consulta = Mecanico.objects.select_related('usuario')
+    consulta = Mecanico.objects.all()
     if obtener_rol(usuario) != constantes.ROL_ADMIN:
         consulta = consulta.filter(activo=True)
     mecanico = consulta.filter(pk=mecanico_id).first()
@@ -1227,12 +1101,13 @@ def obtener_mecanico(mecanico_id, usuario):
 
 
 def crear_mecanico(datos):
+    cuenta = _resolver_usuario_mecanico(datos.get('usuario_id'))
     try:
         with transaction.atomic():
-            usuario = _resolver_usuario_mecanico(datos.get('usuario_id'))
             return Mecanico.objects.create(
                 nombre=datos['nombre'],
-                usuario=usuario,
+                usuario_id=cuenta['id'] if cuenta else None,
+                usuario_nombre=cuenta['username'] if cuenta else '',
                 activo=datos['activo'],
             )
     except IntegrityError:
@@ -1241,15 +1116,18 @@ def crear_mecanico(datos):
 
 
 def actualizar_mecanico(mecanico_id, datos):
+    cambia_usuario = 'usuario_id' in datos
+    cuenta = None
+    if cambia_usuario:
+        cuenta = _resolver_usuario_mecanico(datos['usuario_id'], mecanico_id)
     try:
         with transaction.atomic():
             mecanico = Mecanico.objects.select_for_update().filter(pk=mecanico_id).first()
             if mecanico is None:
                 raise NoEncontrado(f'No existe el mecánico {mecanico_id}.')
-            if 'usuario_id' in datos:
-                mecanico.usuario = _resolver_usuario_mecanico(
-                    datos['usuario_id'], mecanico.pk
-                )
+            if cambia_usuario:
+                mecanico.usuario_id = cuenta['id'] if cuenta else None
+                mecanico.usuario_nombre = cuenta['username'] if cuenta else ''
             for campo in ('nombre', 'activo'):
                 if campo in datos:
                     setattr(mecanico, campo, datos[campo])
@@ -1400,17 +1278,7 @@ def devolver_sobrante(orden_id, item_id, usuario, cantidad=None, motivo=''):
             raise DatosInvalidos(
                 f'No puedes devolver {devolver} unidades porque la línea solo tiene {linea.cantidad}.'
             )
-        repuesto = Repuesto.objects.select_for_update().get(pk=linea.repuesto_id)
-        repuesto.stock += devolver
-        repuesto.save(update_fields=['stock'])
-        MovimientoStock.objects.create(
-            repuesto=repuesto,
-            orden=orden,
-            tipo=constantes.MOVIMIENTO_DEVOLUCION,
-            cantidad=devolver,
-            motivo=motivo.strip() or 'Devolución de sobrante',
-            usuario=usuario,
-        )
+        repuesto_id = linea.repuesto_id
         if devolver == linea.cantidad:
             linea.stock_descontado = False
             linea.decision = constantes.DECISION_RECHAZADO
@@ -1422,7 +1290,7 @@ def devolver_sobrante(orden_id, item_id, usuario, cantidad=None, motivo=''):
             linea.save(update_fields=['cantidad', 'descuento'])
             OrdenRepuesto.objects.create(
                 orden=orden,
-                repuesto=repuesto,
+                repuesto_id=repuesto_id,
                 descripcion=linea.descripcion,
                 cantidad=devolver,
                 precio=linea.precio,
@@ -1432,23 +1300,18 @@ def devolver_sobrante(orden_id, item_id, usuario, cantidad=None, motivo=''):
                 stock_descontado=False,
             )
         _subir_version(orden)
+        clientes.devolver_stock(
+            orden.pk,
+            [{'repuesto_id': repuesto_id, 'cantidad': devolver}],
+            motivo.strip() or 'Devolución de sobrante',
+            _usuario_id(usuario),
+        )
     return orden
 
 
 def obtener_alertas(ahora=None):
     ahora = ahora or timezone.now()
-    stock_bajo = [
-        {
-            'id': repuesto.pk,
-            'codigo': repuesto.codigo,
-            'nombre': repuesto.nombre,
-            'stock': repuesto.stock,
-            'stock_minimo': repuesto.stock_minimo,
-        }
-        for repuesto in Repuesto.objects.filter(
-            activo=True, stock__lte=F('stock_minimo')
-        ).order_by('stock', 'nombre')
-    ]
+    stock_bajo = clientes.stock_bajo()
     limite_presupuesto = ahora - timedelta(
         days=constantes.PRESUPUESTO_SIN_RESPUESTA_DIAS
     )
@@ -1548,18 +1411,10 @@ def registrar_merma(orden_id, item_id, motivo, usuario, cantidad=1):
             raise DatosInvalidos(
                 f'La merma ({cantidad}) no puede superar la cantidad de la línea ({linea.cantidad}).'
             )
-        repuesto = Repuesto.objects.select_for_update().get(pk=linea.repuesto_id)
-        MovimientoStock.objects.create(
-            repuesto=repuesto,
-            orden=orden,
-            tipo=constantes.MOVIMIENTO_MERMA,
-            cantidad=cantidad,
-            motivo=motivo_limpio,
-            usuario=usuario,
+        resultado = clientes.registrar_merma(
+            orden.pk, linea.repuesto_id, cantidad, motivo_limpio, _usuario_id(usuario)
         )
-        if repuesto.stock >= cantidad:
-            repuesto.stock -= cantidad
-            repuesto.save(update_fields=['stock'])
+        if resultado['stock_descontado']:
             _subir_version(orden)
         else:
             if cantidad == linea.cantidad:
@@ -1574,7 +1429,7 @@ def registrar_merma(orden_id, item_id, motivo, usuario, cantidad=1):
                 linea.save(update_fields=['cantidad', 'descuento'])
                 OrdenRepuesto.objects.create(
                     orden=orden,
-                    repuesto=repuesto,
+                    repuesto_id=linea.repuesto_id,
                     descripcion=linea.descripcion,
                     cantidad=cantidad,
                     precio=linea.precio,
@@ -1654,7 +1509,7 @@ def corregir_placa(vehiculo_id, placa, usuario):
             vehiculo.placa = nueva
             vehiculo.save(update_fields=['placa'])
             Auditoria.objects.create(
-                usuario=usuario,
+                usuario_id=_usuario_id(usuario),
                 accion=constantes.ACCION_CORREGIR_PLACA,
                 detalle=f'Vehículo {vehiculo.pk}: {anterior} -> {nueva}',
             )

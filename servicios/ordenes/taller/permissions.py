@@ -29,7 +29,7 @@ def es_mecanico(usuario):
 def exigir_orden_propia(usuario, orden_id):
     if not es_mecanico(usuario):
         return
-    propia = Orden.objects.filter(pk=orden_id, mecanico__usuario=usuario).exists()
+    propia = Orden.objects.filter(pk=orden_id, mecanico__usuario_id=usuario.id).exists()
     if not propia:
         raise SinPermiso('Solo puedes trabajar con las órdenes que tienes asignadas.')
 

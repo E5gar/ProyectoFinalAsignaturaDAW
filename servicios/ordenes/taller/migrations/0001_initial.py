@@ -2,7 +2,6 @@ import django.db.models.deletion
 import django.utils.timezone
 import taller.models
 from decimal import Decimal
-from django.conf import settings
 from django.db import migrations, models
 
 
@@ -10,9 +9,7 @@ class Migration(migrations.Migration):
 
     initial = True
 
-    dependencies = [
-        migrations.swappable_dependency(settings.AUTH_USER_MODEL),
-    ]
+    dependencies = []
 
     operations = [
         migrations.CreateModel(
@@ -36,10 +33,10 @@ class Migration(migrations.Migration):
             name='Auditoria',
             fields=[
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
+                ('usuario_id', models.PositiveIntegerField(blank=True, null=True)),
                 ('accion', models.CharField(max_length=60)),
                 ('detalle', models.TextField(blank=True)),
                 ('fecha', models.DateTimeField(default=django.utils.timezone.now)),
-                ('usuario', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='+', to=settings.AUTH_USER_MODEL)),
             ],
             options={
                 'ordering': ['-fecha', '-id'],
@@ -50,8 +47,33 @@ class Migration(migrations.Migration):
             fields=[
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
                 ('nombre', models.CharField(max_length=120)),
+                ('usuario_id', models.PositiveIntegerField(blank=True, null=True, unique=True)),
+                ('usuario_nombre', models.CharField(blank=True, max_length=150)),
                 ('activo', models.BooleanField(default=True)),
-                ('usuario', models.OneToOneField(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='mecanico', to=settings.AUTH_USER_MODEL)),
+            ],
+        ),
+        migrations.CreateModel(
+            name='ServicioCatalogo',
+            fields=[
+                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
+                ('nombre', models.CharField(max_length=120)),
+                ('precio_sugerido', models.DecimalField(decimal_places=2, max_digits=10)),
+                ('duracion_minutos', models.PositiveIntegerField(default=60)),
+                ('activo', models.BooleanField(default=True)),
+            ],
+            options={
+                'constraints': [models.CheckConstraint(condition=models.Q(('precio_sugerido__gte', 0)), name='servicio_precio_no_negativo')],
+            },
+        ),
+        migrations.CreateModel(
+            name='Vehiculo',
+            fields=[
+                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
+                ('placa', models.CharField(max_length=10, unique=True)),
+                ('marca', models.CharField(max_length=60)),
+                ('modelo', models.CharField(max_length=60)),
+                ('anio', models.PositiveSmallIntegerField(blank=True, null=True)),
+                ('propietario', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='vehiculos', to='taller.cliente')),
             ],
         ),
         migrations.CreateModel(
@@ -88,9 +110,15 @@ class Migration(migrations.Migration):
                 ('bahia', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='ordenes', to='taller.bahia')),
                 ('cliente', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='ordenes', to='taller.cliente')),
                 ('mecanico', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='ordenes', to='taller.mecanico')),
+                ('vehiculo', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='ordenes', to='taller.vehiculo')),
             ],
             options={
                 'ordering': ['-id'],
+                'constraints': [
+                    models.UniqueConstraint(condition=models.Q(('estado__in', ('ENTREGADO', 'ENTREGADO_SIN_REPARAR', 'ANULADA')), _negated=True), fields=('vehiculo',), name='una_orden_abierta_por_vehiculo'),
+                    models.UniqueConstraint(condition=models.Q(('estado__in', ('EN_REPARACION', 'CONTROL_CALIDAD'))), fields=('bahia',), name='una_orden_en_bahia_a_la_vez'),
+                    models.CheckConstraint(condition=models.Q(('costo_revision__gte', 0)), name='orden_costo_revision_no_negativo'),
+                ],
             },
         ),
         migrations.CreateModel(
@@ -99,10 +127,10 @@ class Migration(migrations.Migration):
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
                 ('estado_anterior', models.CharField(blank=True, choices=[('RECIBIDO', 'Recibido'), ('DIAGNOSTICO', 'Diagnóstico'), ('PRESUPUESTADO', 'Presupuestado'), ('APROBADO', 'Aprobado'), ('ESPERANDO_REPUESTO', 'Esperando repuesto'), ('EN_REPARACION', 'En reparación'), ('CONTROL_CALIDAD', 'Control de calidad'), ('LISTO', 'Listo'), ('ENTREGADO', 'Entregado'), ('RECHAZADO', 'Rechazado'), ('ENTREGADO_SIN_REPARAR', 'Entregado sin reparar'), ('ANULADA', 'Anulada')], max_length=30)),
                 ('estado_nuevo', models.CharField(choices=[('RECIBIDO', 'Recibido'), ('DIAGNOSTICO', 'Diagnóstico'), ('PRESUPUESTADO', 'Presupuestado'), ('APROBADO', 'Aprobado'), ('ESPERANDO_REPUESTO', 'Esperando repuesto'), ('EN_REPARACION', 'En reparación'), ('CONTROL_CALIDAD', 'Control de calidad'), ('LISTO', 'Listo'), ('ENTREGADO', 'Entregado'), ('RECHAZADO', 'Rechazado'), ('ENTREGADO_SIN_REPARAR', 'Entregado sin reparar'), ('ANULADA', 'Anulada')], max_length=30)),
+                ('usuario_id', models.PositiveIntegerField(blank=True, null=True)),
                 ('actor', models.CharField(choices=[('personal', 'Personal'), ('cliente', 'Cliente')], default='personal', max_length=10)),
                 ('motivo', models.TextField(blank=True)),
                 ('fecha', models.DateTimeField(default=django.utils.timezone.now)),
-                ('usuario', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='+', to=settings.AUTH_USER_MODEL)),
                 ('orden', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='historial', to='taller.orden')),
             ],
             options={
@@ -110,53 +138,10 @@ class Migration(migrations.Migration):
             },
         ),
         migrations.CreateModel(
-            name='Repuesto',
-            fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('codigo', models.CharField(max_length=40, unique=True)),
-                ('nombre', models.CharField(max_length=120)),
-                ('precio', models.DecimalField(decimal_places=2, max_digits=10)),
-                ('stock', models.PositiveIntegerField(default=0)),
-                ('stock_minimo', models.PositiveIntegerField(default=0)),
-                ('activo', models.BooleanField(default=True)),
-            ],
-            options={
-                'constraints': [models.CheckConstraint(condition=models.Q(('precio__gte', 0)), name='repuesto_precio_no_negativo')],
-            },
-        ),
-        migrations.CreateModel(
-            name='ServicioCatalogo',
-            fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('nombre', models.CharField(max_length=120)),
-                ('precio_sugerido', models.DecimalField(decimal_places=2, max_digits=10)),
-                ('duracion_minutos', models.PositiveIntegerField(default=60)),
-                ('activo', models.BooleanField(default=True)),
-            ],
-            options={
-                'constraints': [models.CheckConstraint(condition=models.Q(('precio_sugerido__gte', 0)), name='servicio_precio_no_negativo')],
-            },
-        ),
-        migrations.CreateModel(
-            name='Vehiculo',
-            fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('placa', models.CharField(max_length=10, unique=True)),
-                ('marca', models.CharField(max_length=60)),
-                ('modelo', models.CharField(max_length=60)),
-                ('anio', models.PositiveSmallIntegerField(blank=True, null=True)),
-                ('propietario', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='vehiculos', to='taller.cliente')),
-            ],
-        ),
-        migrations.AddField(
-            model_name='orden',
-            name='vehiculo',
-            field=models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='ordenes', to='taller.vehiculo'),
-        ),
-        migrations.CreateModel(
             name='OrdenRepuesto',
             fields=[
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
+                ('repuesto_id', models.PositiveIntegerField(blank=True, null=True)),
                 ('descripcion', models.CharField(max_length=200)),
                 ('cantidad', models.PositiveIntegerField(default=1)),
                 ('precio', models.DecimalField(decimal_places=2, max_digits=10)),
@@ -165,27 +150,9 @@ class Migration(migrations.Migration):
                 ('decision', models.CharField(choices=[('pendiente', 'Pendiente'), ('aprobado', 'Aprobado'), ('rechazado', 'Rechazado')], default='pendiente', max_length=12)),
                 ('stock_descontado', models.BooleanField(default=False)),
                 ('orden', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='repuestos', to='taller.orden')),
-                ('repuesto', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='lineas_orden', to='taller.repuesto')),
             ],
             options={
                 'constraints': [models.CheckConstraint(condition=models.Q(('cantidad__gte', 1)), name='orden_repuesto_cantidad_minima'), models.CheckConstraint(condition=models.Q(('precio__gte', 0)), name='orden_repuesto_precio_no_negativo'), models.CheckConstraint(condition=models.Q(('descuento__gte', 0)), name='orden_repuesto_descuento_no_negativo')],
-            },
-        ),
-        migrations.CreateModel(
-            name='MovimientoStock',
-            fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('tipo', models.CharField(choices=[('ingreso', 'Ingreso'), ('salida', 'Salida'), ('devolucion', 'Devolución'), ('merma', 'Merma')], max_length=12)),
-                ('cantidad', models.PositiveIntegerField()),
-                ('motivo', models.TextField(blank=True)),
-                ('fecha', models.DateTimeField(default=django.utils.timezone.now)),
-                ('usuario', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='+', to=settings.AUTH_USER_MODEL)),
-                ('orden', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='movimientos_stock', to='taller.orden')),
-                ('repuesto', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='movimientos', to='taller.repuesto')),
-            ],
-            options={
-                'ordering': ['-fecha', '-id'],
-                'constraints': [models.CheckConstraint(condition=models.Q(('cantidad__gte', 1)), name='movimiento_stock_cantidad_minima')],
             },
         ),
         migrations.CreateModel(
@@ -201,17 +168,5 @@ class Migration(migrations.Migration):
             options={
                 'constraints': [models.CheckConstraint(condition=models.Q(('precio__gte', 0)), name='mano_obra_precio_no_negativo')],
             },
-        ),
-        migrations.AddConstraint(
-            model_name='orden',
-            constraint=models.UniqueConstraint(condition=models.Q(('estado__in', ('ENTREGADO', 'ENTREGADO_SIN_REPARAR', 'ANULADA')), _negated=True), fields=('vehiculo',), name='una_orden_abierta_por_vehiculo'),
-        ),
-        migrations.AddConstraint(
-            model_name='orden',
-            constraint=models.UniqueConstraint(condition=models.Q(('estado__in', ('EN_REPARACION', 'CONTROL_CALIDAD'))), fields=('bahia',), name='una_orden_en_bahia_a_la_vez'),
-        ),
-        migrations.AddConstraint(
-            model_name='orden',
-            constraint=models.CheckConstraint(condition=models.Q(('costo_revision__gte', 0)), name='orden_costo_revision_no_negativo'),
         ),
     ]
