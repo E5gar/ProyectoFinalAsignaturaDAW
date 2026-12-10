@@ -59,6 +59,20 @@ def respuesta_detalle(orden_id, codigo=status.HTTP_200_OK):
     return Response(OrdenDetalleSerializer(orden).data, status=codigo)
 
 
+class SaludView(APIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        tags=['Sistema'],
+        summary='Estado del servicio',
+        auth=[],
+        responses={200: OpenApiTypes.OBJECT},
+    )
+    def get(self, request):
+        return Response({'estado': 'ok'})
+
+
 class VehiculoView(APIView):
     permission_classes = [AdminORecepcion]
 
