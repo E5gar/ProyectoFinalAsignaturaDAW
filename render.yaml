@@ -1,0 +1,122 @@
+services:
+  - type: web
+    name: todo-racing-usuarios
+    runtime: python
+    rootDir: servicios/usuarios
+    plan: free
+    buildCommand: pip install -r requirements.txt && python manage.py collectstatic --noinput && python manage.py migrate
+    startCommand: gunicorn config.wsgi:application --workers 2
+    healthCheckPath: /api/salud/
+    envVars:
+      - key: DEBUG
+        value: "False"
+      - key: ALLOWED_HOSTS
+        value: .onrender.com
+      - key: DB_SSLMODE
+        value: require
+      - key: SECRET_KEY
+        generateValue: true
+      - key: INTERNAL_API_KEY
+        sync: false
+      - key: DB_NAME
+        value: usuarios
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_HOST
+        sync: false
+      - key: DB_PORT
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: CSRF_TRUSTED_ORIGINS
+        sync: false
+
+  - type: web
+    name: todo-racing-inventario
+    runtime: python
+    rootDir: servicios/inventario
+    plan: free
+    buildCommand: pip install -r requirements.txt && python manage.py migrate
+    startCommand: gunicorn config.wsgi:application --workers 2
+    healthCheckPath: /api/salud/
+    envVars:
+      - key: DEBUG
+        value: "False"
+      - key: ALLOWED_HOSTS
+        value: .onrender.com
+      - key: DB_SSLMODE
+        value: require
+      - key: TIEMPO_ESPERA_SERVICIOS
+        value: "15"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: INTERNAL_API_KEY
+        sync: false
+      - key: USUARIOS_URL
+        sync: false
+      - key: DB_NAME
+        value: inventario
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_HOST
+        sync: false
+      - key: DB_PORT
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+
+  - type: web
+    name: todo-racing-ordenes
+    runtime: python
+    rootDir: servicios/ordenes
+    plan: free
+    buildCommand: pip install -r requirements.txt && python manage.py migrate
+    startCommand: gunicorn config.wsgi:application --workers 2
+    healthCheckPath: /api/salud/
+    envVars:
+      - key: DEBUG
+        value: "False"
+      - key: ALLOWED_HOSTS
+        value: .onrender.com
+      - key: DB_SSLMODE
+        value: require
+      - key: TIEMPO_ESPERA_SERVICIOS
+        value: "15"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: INTERNAL_API_KEY
+        sync: false
+      - key: USUARIOS_URL
+        sync: false
+      - key: INVENTARIO_URL
+        sync: false
+      - key: DB_NAME
+        value: ordenes
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_HOST
+        sync: false
+      - key: DB_PORT
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+
+  - type: web
+    name: todo-racing-api
+    runtime: docker
+    rootDir: gateway
+    plan: free
+    healthCheckPath: /salud/
+    envVars:
+      - key: USUARIOS_URL
+        sync: false
+      - key: INVENTARIO_URL
+        sync: false
+      - key: ORDENES_URL
+        sync: false

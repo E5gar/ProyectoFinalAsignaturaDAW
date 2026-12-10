@@ -1,5 +1,10 @@
 server {
-    listen 80;
+    listen ${PORT};
+
+    location = /salud/ {
+        default_type application/json;
+        return 200 '{"estado":"ok"}';
+    }
 
     location /api/interno {
         default_type application/json;
@@ -7,42 +12,51 @@ server {
     }
 
     location /api/auth {
-        proxy_pass http://usuarios:8001;
-        proxy_set_header Host $http_host;
+        proxy_pass ${USUARIOS_URL};
+        proxy_ssl_server_name on;
+        proxy_set_header Host $proxy_host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_redirect ${USUARIOS_URL}/ /;
     }
 
     location /admin {
-        proxy_pass http://usuarios:8001;
-        proxy_set_header Host $http_host;
+        proxy_pass ${USUARIOS_URL};
+        proxy_ssl_server_name on;
+        proxy_set_header Host $proxy_host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_redirect ${USUARIOS_URL}/ /;
     }
 
     location /static/ {
-        proxy_pass http://usuarios:8001;
-        proxy_set_header Host $http_host;
+        proxy_pass ${USUARIOS_URL};
+        proxy_ssl_server_name on;
+        proxy_set_header Host $proxy_host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 
     location /api/repuestos {
-        proxy_pass http://inventario:8002;
-        proxy_set_header Host $http_host;
+        proxy_pass ${INVENTARIO_URL};
+        proxy_ssl_server_name on;
+        proxy_set_header Host $proxy_host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_redirect ${INVENTARIO_URL}/ /;
     }
 
     location /api/ {
-        proxy_pass http://ordenes:8003;
-        proxy_set_header Host $http_host;
+        proxy_pass ${ORDENES_URL};
+        proxy_ssl_server_name on;
+        proxy_set_header Host $proxy_host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_redirect ${ORDENES_URL}/ /;
     }
 }
